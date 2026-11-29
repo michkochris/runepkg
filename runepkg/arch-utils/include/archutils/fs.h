@@ -14,13 +14,13 @@
 #ifndef ARCHUTILS_FS_H
 #define ARCHUTILS_FS_H
 
-#include "../../runepkg_mirrormatter.h"
-#include "../../runepkg_neomatter.h"
-#include "../../runepkg_protomatter.h"
-#include "../../runepkg_redmatter.h"
-#include "../../runepkg_spinmatter.h"
-#include "../../runepkg_truematter.h"
-#include "../../runepkg_voidmatter.h"
+#include "runepkg_mirrormatter.h"
+#include "runepkg_neomatter.h"
+#include "runepkg_protomatter.h"
+#include "runepkg_redmatter.h"
+#include "runepkg_spinmatter.h"
+#include "runepkg_truematter.h"
+#include "runepkg_voidmatter.h"
 
 #ifdef __cplusplus
 extern "C" {

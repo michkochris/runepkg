@@ -14,7 +14,7 @@
 #ifndef ARCHUTILS_DIGEST_H
 #define ARCHUTILS_DIGEST_H
 
-#include "../../runepkg_digest.h"
+#include "runepkg_digest.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -14,11 +14,11 @@
 #ifndef ARCHUTILS_ARCHIVE_H
 #define ARCHUTILS_ARCHIVE_H
 
-#include "../../runepkg_darkmatter.h"
-#include "../../runepkg_exomatter.h"
-#include "../../runepkg_fluxmatter.h"
-#include "../../runepkg_oddmatter.h"
-#include "../../runepkg_submatter.h"
+#include "runepkg_darkmatter.h"
+#include "runepkg_exomatter.h"
+#include "runepkg_fluxmatter.h"
+#include "runepkg_oddmatter.h"
+#include "runepkg_submatter.h"
 
 #ifdef __cplusplus
 extern "C" {

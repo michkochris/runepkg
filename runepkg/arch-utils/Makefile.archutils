@@ -51,7 +51,18 @@ CORE_SRCS := runepkg_truematter.c runepkg_rawmatter.c runepkg_neomatter.c \
 
 LIB_OBJS := $(CORE_SRCS:.c=.pic.o)
 
-.PHONY: all clean install
+CORE_HEADERS := $(SRC_DIR)/runepkg_portable.h $(SRC_DIR)/runepkg_matter.h \
+                $(SRC_DIR)/runepkg_archive_contracts.h $(SRC_DIR)/runepkg_rawmatter.h \
+                $(SRC_DIR)/runepkg_darkmatter.h $(SRC_DIR)/runepkg_exomatter.h \
+                $(SRC_DIR)/runepkg_fluxmatter.h $(SRC_DIR)/runepkg_oddmatter.h \
+                $(SRC_DIR)/runepkg_submatter.h $(SRC_DIR)/runepkg_digest.h \
+                $(SRC_DIR)/runepkg_mirrormatter.h $(SRC_DIR)/runepkg_neomatter.h \
+                $(SRC_DIR)/runepkg_protomatter.h $(SRC_DIR)/runepkg_redmatter.h \
+                $(SRC_DIR)/runepkg_spinmatter.h $(SRC_DIR)/runepkg_truematter.h \
+                $(SRC_DIR)/runepkg_voidmatter.h $(SRC_DIR)/runepkg_graymatter.h \
+                $(SRC_DIR)/runepkg_nullmatter.h
+
+.PHONY: all clean install test-install
 
 all: arch-utils libarchutils.a libarchutils.so
 
@@ -72,7 +83,18 @@ install: all
 	cp arch-utils $(DESTDIR)$(PREFIX)/bin/arch-utils
 	chmod 755 $(DESTDIR)$(PREFIX)/bin/arch-utils
 	cp libarchutils.a libarchutils.so $(DESTDIR)$(PREFIX)/lib/
+	ln -sf libarchutils.so $(DESTDIR)$(PREFIX)/lib/libarchutils.so.1
 	cp include/archutils/*.h $(DESTDIR)$(PREFIX)/include/archutils/
+	cp $(CORE_HEADERS) $(DESTDIR)$(PREFIX)/include/archutils/
+
+test-install: all
+	@STAGE_DIR=$$(mktemp -d /tmp/archutils_stage.XXXXXX) ; \
+	$(MAKE) -f Makefile.archutils install PREFIX=$$STAGE_DIR && \
+	printf '#include <archutils/archive.h>\n#include <archutils/fs.h>\n#include <archutils/digest.h>\nint main(void) { (void)runepkg_matter_strerror(RUNEPKG_MATTER_OK); return 0; }\n' > $$STAGE_DIR/consumer_test.c && \
+	$(CC) -std=c89 -Wall -Wextra -Werror $$STAGE_DIR/consumer_test.c -I$$STAGE_DIR/include -I$$STAGE_DIR/include/archutils -L$$STAGE_DIR/lib -larchutils -o $$STAGE_DIR/consumer_test && \
+	LD_LIBRARY_PATH=$$STAGE_DIR/lib $$STAGE_DIR/consumer_test && \
+	echo "✅ libarchutils external consumer test passed!" ; \
+	rm -rf $$STAGE_DIR
 
 clean:
 	rm -f $(LIB_OBJS) arch-utils libarchutils.a libarchutils.so

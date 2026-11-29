@@ -611,6 +611,52 @@ static unsigned int tar_calc_checksum(const unsigned char *header) {
     return sum;
 }
 
+static runepkg_matter_status_t tar_write_gnu_long(
+    runepkg_stream_t *out_stream,
+    char              typeflag,
+    const char       *str
+) {
+    unsigned char header[512];
+    unsigned char pad[512];
+    size_t str_len = strlen(str);
+    size_t payload_size = str_len + 1;
+    size_t pad_size;
+    unsigned int chksum;
+    runepkg_matter_status_t status;
+
+    memset(header, 0, sizeof(header));
+    memcpy(header + 0, "././@LongLink", 13);
+    tar_format_octal((char *)header + 100, 8, 0);
+    tar_format_octal((char *)header + 108, 8, 0);
+    tar_format_octal((char *)header + 116, 8, 0);
+    tar_format_octal((char *)header + 124, 12, payload_size);
+    tar_format_octal((char *)header + 136, 12, 0);
+    memset(header + 148, ' ', 8);
+    header[156] = typeflag;
+    memcpy(header + 257, "ustar", 5);
+    memcpy(header + 263, "00", 2);
+
+    chksum = tar_calc_checksum(header);
+    snprintf((char *)header + 148, 8, "%06o", chksum);
+    header[154] = '\0';
+    header[155] = ' ';
+
+    status = runepkg_rawmatter_write_all(out_stream, header, 512);
+    if (status != RUNEPKG_MATTER_OK) return status;
+
+    status = runepkg_rawmatter_write_all(out_stream, (const unsigned char *)str, payload_size);
+    if (status != RUNEPKG_MATTER_OK) return status;
+
+    pad_size = (512 - (payload_size % 512)) % 512;
+    if (pad_size > 0) {
+        memset(pad, 0, pad_size);
+        status = runepkg_rawmatter_write_all(out_stream, pad, pad_size);
+        if (status != RUNEPKG_MATTER_OK) return status;
+    }
+
+    return RUNEPKG_MATTER_OK;
+}
+
 static runepkg_matter_status_t tar_write_entry(
     const char       *full_path,
     const char       *rel_path,
@@ -618,7 +664,7 @@ static runepkg_matter_status_t tar_write_entry(
 ) {
     struct stat st;
     unsigned char header[512];
-    char link_target[1024];
+    char link_target[PATH_MAX];
     ssize_t ln_len = 0;
     uint64_t file_size = 0;
     char typeflag = '0';
@@ -627,6 +673,8 @@ static runepkg_matter_status_t tar_write_entry(
     size_t rel_len;
     size_t prefix_len = 0;
     unsigned int chksum;
+    int use_gnu_long_name = 0;
+    int use_gnu_long_link = 0;
     runepkg_matter_status_t status;
 
     if (lstat(full_path, &st) != 0) {
@@ -638,9 +686,6 @@ static runepkg_matter_status_t tar_write_entry(
     memset(prefix_buf, 0, sizeof(prefix_buf));
 
     rel_len = strlen(rel_path);
-    if (rel_len > 255) {
-        return RUNEPKG_MATTER_ERR_OVERFLOW;
-    }
 
     if (S_ISDIR(st.st_mode)) {
         typeflag = '5';
@@ -651,6 +696,9 @@ static runepkg_matter_status_t tar_write_entry(
         ln_len = readlink(full_path, link_target, sizeof(link_target) - 1);
         if (ln_len < 0) return RUNEPKG_MATTER_ERR_IO;
         link_target[ln_len] = '\0';
+        if (ln_len > 100) {
+            use_gnu_long_link = 1;
+        }
     } else if (S_ISREG(st.st_mode)) {
         typeflag = '0';
         file_size = (uint64_t)st.st_size;
@@ -662,15 +710,24 @@ static runepkg_matter_status_t tar_write_entry(
         memcpy(name_buf, rel_path, rel_len);
     } else {
         const char *slash = strrchr(rel_path, '/');
-        if (!slash || (rel_len - (slash - rel_path)) > 100) {
-            return RUNEPKG_MATTER_ERR_OVERFLOW;
+        if (slash && (size_t)(slash - rel_path) <= 155 && (rel_len - (size_t)(slash - rel_path) - 1) <= 100) {
+            prefix_len = (size_t)(slash - rel_path);
+            memcpy(prefix_buf, rel_path, prefix_len);
+            memcpy(name_buf, slash + 1, rel_len - prefix_len - 1);
+        } else {
+            use_gnu_long_name = 1;
+            memcpy(name_buf, rel_path, (rel_len > 100) ? 100 : rel_len);
         }
-        prefix_len = slash - rel_path;
-        if (prefix_len > 155) {
-            return RUNEPKG_MATTER_ERR_OVERFLOW;
-        }
-        memcpy(prefix_buf, rel_path, prefix_len);
-        memcpy(name_buf, slash + 1, rel_len - prefix_len - 1);
+    }
+
+    if (use_gnu_long_name) {
+        status = tar_write_gnu_long(out_stream, 'L', rel_path);
+        if (status != RUNEPKG_MATTER_OK) return status;
+    }
+
+    if (use_gnu_long_link) {
+        status = tar_write_gnu_long(out_stream, 'K', link_target);
+        if (status != RUNEPKG_MATTER_OK) return status;
     }
 
     memcpy(header + 0, name_buf, strnlen(name_buf, 100));
@@ -765,20 +822,29 @@ static runepkg_matter_status_t tar_walk_dir(
         if (sub_path && sub_path[0] != '\0') {
             size_t sub_len = strlen(sub_path);
             size_t name_len = strlen(de->d_name);
-            if (sub_len + 1 + name_len >= sizeof(child_rel)) continue;
+            if (sub_len + 1 + name_len >= sizeof(child_rel)) {
+                closedir(d);
+                return RUNEPKG_MATTER_ERR_OVERFLOW;
+            }
             memcpy(child_rel, sub_path, sub_len);
             child_rel[sub_len] = '/';
             memcpy(child_rel + sub_len + 1, de->d_name, name_len + 1);
         } else {
             size_t name_len = strlen(de->d_name);
-            if (name_len >= sizeof(child_rel)) continue;
+            if (name_len >= sizeof(child_rel)) {
+                closedir(d);
+                return RUNEPKG_MATTER_ERR_OVERFLOW;
+            }
             memcpy(child_rel, de->d_name, name_len + 1);
         }
 
         {
             size_t base_len = strlen(base_dir);
             size_t crel_len = strlen(child_rel);
-            if (base_len + 1 + crel_len >= sizeof(child_full)) continue;
+            if (base_len + 1 + crel_len >= sizeof(child_full)) {
+                closedir(d);
+                return RUNEPKG_MATTER_ERR_OVERFLOW;
+            }
             memcpy(child_full, base_dir, base_len);
             child_full[base_len] = '/';
             memcpy(child_full + base_len + 1, child_rel, crel_len + 1);
@@ -788,7 +854,10 @@ static runepkg_matter_status_t tar_walk_dir(
 
         if (S_ISDIR(st.st_mode)) {
             size_t crel_len = strlen(child_rel);
-            if (crel_len + 2 >= sizeof(dir_rel)) continue;
+            if (crel_len + 2 >= sizeof(dir_rel)) {
+                closedir(d);
+                return RUNEPKG_MATTER_ERR_OVERFLOW;
+            }
             memcpy(dir_rel, child_rel, crel_len);
             dir_rel[crel_len] = '/';
             dir_rel[crel_len + 1] = '\0';
