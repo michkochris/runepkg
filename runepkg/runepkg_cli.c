@@ -254,9 +254,8 @@ void usage(void) {
     printf("                                          Guarantees atomic state and system integrity by tracking\n");
     printf("                                          transactional boundaries from start to finish.\n");
     printf("  verify <pkg>                            Cryptographic package verification using GPG.\n\n");
-    printf("\nBuilt-in Clean-Room Applets (Zero-Dependency C89). Invoke as `runepkg <utility> [options]`:\n");
-    printf("  ar tx | tar -xtzJvfC | gzip | xz | zstd | mkdir -pm | rm -rRf | cp -arRpf |\n");
-    printf("  ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn\n");
+    printf("arch-utils: GPLv3 Clean-room implementations of utilities:\n");
+    printf("  ar tx | tar -xtzJvfC | gzip | xz | zstd | mkdir -pm | rm -rRf | cp -arRpf | ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn\n\n");
 
     handle_version();
 }

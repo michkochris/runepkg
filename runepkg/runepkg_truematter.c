@@ -593,3 +593,199 @@ runepkg_matter_status_t runepkg_truematter_readlink_f(
     strcpy(out_buf, resolved);
     return RUNEPKG_MATTER_OK;
 }
+
+/* ============================================================================
+ * ELF Parsing
+ * ========================================================================== */
+
+#include <elf.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <string.h>
+
+runepkg_matter_status_t runepkg_truematter_elf_get_needed(
+    const char *elf_path,
+    runepkg_truematter_elf_needed_cb cb,
+    void *user_ctx
+) {
+    int fd;
+    struct stat st;
+    void *map = MAP_FAILED;
+    unsigned char *ptr;
+    runepkg_matter_status_t rc = RUNEPKG_MATTER_OK;
+    int is_64 = 0;
+    int is_lsb = 1;
+    uint64_t phoff = 0;
+    uint16_t phnum = 0;
+    uint16_t phentsize = 0;
+    uint64_t dynamic_offset = 0;
+    uint64_t dynamic_size = 0;
+    uint64_t strtab_offset = 0;
+    int i;
+
+    if (!elf_path || !cb) return RUNEPKG_MATTER_ERR_INVAL;
+
+    fd = open(elf_path, O_RDONLY);
+    if (fd < 0) return runepkg_matter_errno_to_status(errno);
+
+    if (fstat(fd, &st) < 0 || st.st_size < 64) {
+        rc = RUNEPKG_MATTER_ERR_CORRUPT;
+        goto out;
+    }
+
+    map = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (map == MAP_FAILED) {
+        rc = runepkg_matter_errno_to_status(errno);
+        goto out;
+    }
+
+    ptr = (unsigned char *)map;
+    if (ptr[0] != 0x7f || ptr[1] != 'E' || ptr[2] != 'L' || ptr[3] != 'F') {
+        rc = RUNEPKG_MATTER_ERR_CORRUPT;
+        goto out;
+    }
+
+    is_64 = (ptr[EI_CLASS] == ELFCLASS64);
+    is_lsb = (ptr[EI_DATA] == ELFDATA2LSB);
+    (void)is_lsb;
+
+    if (is_64) {
+        Elf64_Ehdr *ehdr = (Elf64_Ehdr *)ptr;
+        phoff = ehdr->e_phoff;
+        phnum = ehdr->e_phnum;
+        phentsize = ehdr->e_phentsize;
+    } else {
+        Elf32_Ehdr *ehdr = (Elf32_Ehdr *)ptr;
+        phoff = ehdr->e_phoff;
+        phnum = ehdr->e_phnum;
+        phentsize = ehdr->e_phentsize;
+    }
+
+    if (phoff == 0 || phoff + (phnum * phentsize) > (uint64_t)st.st_size) {
+        rc = RUNEPKG_MATTER_ERR_CORRUPT;
+        goto out;
+    }
+
+    for (i = 0; i < phnum; i++) {
+        uint32_t p_type;
+        uint64_t p_offset;
+        uint64_t p_filesz;
+
+        if (is_64) {
+            Elf64_Phdr *phdr = (Elf64_Phdr *)(ptr + phoff + (i * phentsize));
+            p_type = phdr->p_type;
+            p_offset = phdr->p_offset;
+            p_filesz = phdr->p_filesz;
+        } else {
+            Elf32_Phdr *phdr = (Elf32_Phdr *)(ptr + phoff + (i * phentsize));
+            p_type = phdr->p_type;
+            p_offset = phdr->p_offset;
+            p_filesz = phdr->p_filesz;
+        }
+
+        if (p_type == PT_DYNAMIC) {
+            dynamic_offset = p_offset;
+            dynamic_size = p_filesz;
+            break;
+        }
+    }
+
+    if (dynamic_offset == 0) {
+        goto out;
+    }
+
+    if (dynamic_offset + dynamic_size > (uint64_t)st.st_size) {
+        rc = RUNEPKG_MATTER_ERR_CORRUPT;
+        goto out;
+    }
+
+    for (i = 0; ; i++) {
+        uint64_t d_tag;
+        uint64_t d_val;
+        uint64_t dyn_elem_off;
+
+        if (is_64) {
+            Elf64_Dyn *dyn;
+            dyn_elem_off = dynamic_offset + (i * sizeof(Elf64_Dyn));
+            if (dyn_elem_off + sizeof(Elf64_Dyn) > (uint64_t)st.st_size) break;
+            dyn = (Elf64_Dyn *)(ptr + dyn_elem_off);
+            d_tag = dyn->d_tag;
+            d_val = dyn->d_un.d_val;
+        } else {
+            Elf32_Dyn *dyn;
+            dyn_elem_off = dynamic_offset + (i * sizeof(Elf32_Dyn));
+            if (dyn_elem_off + sizeof(Elf32_Dyn) > (uint64_t)st.st_size) break;
+            dyn = (Elf32_Dyn *)(ptr + dyn_elem_off);
+            d_tag = dyn->d_tag;
+            d_val = dyn->d_un.d_val;
+        }
+
+        if (d_tag == DT_NULL) break;
+        if (d_tag == DT_STRTAB) {
+            int j;
+            strtab_offset = 0;
+            for (j = 0; j < phnum; j++) {
+                uint32_t pt;
+                uint64_t pv, po, ps;
+                if (is_64) {
+                    Elf64_Phdr *phdr = (Elf64_Phdr *)(ptr + phoff + (j * phentsize));
+                    pt = phdr->p_type; pv = phdr->p_vaddr; po = phdr->p_offset; ps = phdr->p_memsz;
+                } else {
+                    Elf32_Phdr *phdr = (Elf32_Phdr *)(ptr + phoff + (j * phentsize));
+                    pt = phdr->p_type; pv = phdr->p_vaddr; po = phdr->p_offset; ps = phdr->p_memsz;
+                }
+                if (pt == PT_LOAD && d_val >= pv && d_val < pv + ps) {
+                    strtab_offset = po + (d_val - pv);
+                    break;
+                }
+            }
+            break;
+        }
+    }
+
+    if (strtab_offset == 0 || strtab_offset >= (uint64_t)st.st_size) {
+        goto out;
+    }
+
+    for (i = 0; ; i++) {
+        uint64_t d_tag;
+        uint64_t d_val;
+        uint64_t dyn_elem_off;
+
+        if (is_64) {
+            Elf64_Dyn *dyn;
+            dyn_elem_off = dynamic_offset + (i * sizeof(Elf64_Dyn));
+            if (dyn_elem_off + sizeof(Elf64_Dyn) > (uint64_t)st.st_size) break;
+            dyn = (Elf64_Dyn *)(ptr + dyn_elem_off);
+            d_tag = dyn->d_tag;
+            d_val = dyn->d_un.d_val;
+        } else {
+            Elf32_Dyn *dyn;
+            dyn_elem_off = dynamic_offset + (i * sizeof(Elf32_Dyn));
+            if (dyn_elem_off + sizeof(Elf32_Dyn) > (uint64_t)st.st_size) break;
+            dyn = (Elf32_Dyn *)(ptr + dyn_elem_off);
+            d_tag = dyn->d_tag;
+            d_val = dyn->d_un.d_val;
+        }
+
+        if (d_tag == DT_NULL) break;
+        if (d_tag == DT_NEEDED) {
+            uint64_t name_off = strtab_offset + d_val;
+            if (name_off < (uint64_t)st.st_size) {
+                const char *libname = (const char *)(ptr + name_off);
+                size_t max_len = st.st_size - name_off;
+                if (strnlen(libname, max_len) < max_len) {
+                    rc = cb(libname, user_ctx);
+                    if (rc != RUNEPKG_MATTER_OK) break;
+                }
+            }
+        }
+    }
+
+out:
+    if (map != MAP_FAILED) munmap(map, st.st_size);
+    if (fd >= 0) close(fd);
+    return rc;
+}

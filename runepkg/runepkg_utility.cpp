@@ -33,6 +33,7 @@ extern "C" {
 #include <iomanip>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <sys/wait.h>
 #include <fcntl.h>
 
 namespace runepkg::util {
@@ -232,24 +233,46 @@ bool exec_command(const std::string& cmd, std::string& output_out, int& exit_cod
     output_out.clear();
     exit_code_out = -1;
 
-    std::array<char, 256> buffer;
-    std::string redirect_cmd = cmd + " 2>&1";
-    FILE* pipe = popen(redirect_cmd.c_str(), "r");
-    if (!pipe) {
+    int pipefd[2];
+    if (pipe(pipefd) != 0) return false;
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
         return false;
     }
 
-    while (fgets(buffer.data(), static_cast<int>(buffer.size()), pipe) != nullptr) {
-        output_out += buffer.data();
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(pipefd[1], STDOUT_FILENO);
+        dup2(pipefd[1], STDERR_FILENO);
+        close(pipefd[1]);
+
+        const char *argv[] = {"sh", "-c", cmd.c_str(), NULL};
+        execvp("sh", (char *const *)argv);
+        _exit(127);
     }
 
-    int status = pclose(pipe);
-    if (status != -1 && WIFEXITED(status)) {
-        exit_code_out = WEXITSTATUS(status);
-        return true;
+    close(pipefd[1]);
+
+    std::array<char, 1024> buffer;
+    ssize_t bytes_read;
+    while ((bytes_read = read(pipefd[0], buffer.data(), buffer.size())) > 0) {
+        output_out.append(buffer.data(), bytes_read);
     }
 
-    return false;
+    close(pipefd[0]);
+
+    int status;
+    if (waitpid(pid, &status, 0) == pid) {
+        if (WIFEXITED(status)) {
+            exit_code_out = WEXITSTATUS(status);
+        } else {
+            exit_code_out = -1;
+        }
+    }
+    return true;
 }
 
 std::map<std::string, std::string> parse_deb_control_fields(const std::string& control_text) {

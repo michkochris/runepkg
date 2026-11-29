@@ -76,6 +76,17 @@ runepkg_matter_status_t runepkg_truematter_readlink_f(
     size_t      out_sz
 );
 
+/*
+ * Directly parse ELF PT_DYNAMIC / DT_NEEDED / DT_STRTAB to extract library dependencies.
+ * The provided callback is invoked for each library name found.
+ */
+typedef runepkg_matter_status_t (*runepkg_truematter_elf_needed_cb)(const char *libname, void *user_ctx);
+runepkg_matter_status_t runepkg_truematter_elf_get_needed(
+    const char *elf_path,
+    runepkg_truematter_elf_needed_cb cb,
+    void *user_ctx
+);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,0 +1,59 @@
+Verdict: the latest commit lays a real foundation, but runepkg is not yet fully self-reliant
+
+I audited the current master at 3e70857 — “zero depends foundation laid...”. The commit adds a substantial C89 “matter” layer and routes some operations through it. But the repository still contains active paths that invoke host utilities or execute child processes, and the main .deb extraction path has not been switched over.
+
+Findings
+
+GoalAssessmentRemove system()/shell dependence everywhereNot achieved. At least one active system() call remains in runepkg_runas.cpp; broader process execution is also intentional and still widespread.Make .deb installation use the new native archive codeNot achieved. The main package extraction path still calls the legacy ar/tar executor in runepkg_util.c.Make source-archive extraction independent of host tarPartial progress. runepkg_building.cpp now uses runepkg::util::extract_tar() for the two source tarballs, but still invokes build tools such as autoreconf, make, quilt, and patch.Provide a useful no-host-utilities rescue modeMeaningful progress. The new applets and archive/digest code establish a plausible foundation for that narrower goal.Prove the whole program is fully static and self-containedNot established. Source changes and a PATH=/nonexistent contract test do not prove the linked binary’s runtime dependencies or cover every runepkg command.
+
+The most important gap: the current runepkg_util_extract_deb_complete() path still extracts .deb members with /usr/bin/ar and extracts the control/data tarballs with /usr/bin/tar. The package-information path still calls that function from runepkg_pack.c. The new runepkg_exomatter_extract_deb() exists, but I found no evidence in this commit that it replaced that production path.
+
+Other confirmed gaps:
+
+runepkg_runas.cpp still checks build-tool availability by constructing a which command and calling system().
+runepkg_util.c still uses popen() to invoke readelf.
+runepkg_utility.cpp still provides a popen()-based command helper.
+The process supervisor in runepkg_util.c still uses fork()/execvp(). That is not the same as system(), but it is still an external-program dependency.
+Package creation still executes external tar and ar from runepkg_util_create_deb().
+The source build pipeline still needs external build tools; replacing archive extraction does not make compiling arbitrary Debian source packages utility-free.
+So the accurate claim today is: runepkg now has a growing in-process C89 rescue/tooling foundation, but the complete package manager has not been converted to use it end-to-end.
+
+Static and dependency caveats
+
+“Static” needs a defined scope. A statically linked executable can avoid runtime shared-library lookup, but it still relies on the kernel, system calls, filesystem behavior, and—depending on enabled features—network/TLS, trust-store and codec support. The Makefile’s C++ build explicitly depends on libcurl, OpenSSL/crypto, and zlib; the new codec implementations are conditional. See the Makefile dependency and source configuration.
+
+Also, a test with PATH=/nonexistent is useful, but it does not prove that every command path works without host tools. Some paths use fixed absolute paths such as /usr/bin/ar, so they bypass PATH entirely.
+
+Does the direction fit old-school Unix/Linux philosophy?
+
+Yes, particularly for a scoped rescue subsystem. Small C tools, direct filesystem operations, bounded streams, simple interfaces, and composable commands are consistent with Unix traditions. The new applets’ ability to work as utilities and the lower-level C API are promising in that respect.
+
+But Unix has never meant “never execute another program.” Build systems and package managers commonly orchestrate tools. The key is to make the boundary explicit: for example, distinguish a minimal rescue/core mode that has no utility dependencies from an extended source-build mode that requires a declared toolchain. That is more useful and verifiable than claiming the entire package manager is self-reliant while it still executes tools.
+
+Recommended next steps
+
+Wire runepkg_exomatter_extract_deb() into the normal install and package-inspection paths, then remove or clearly isolate the legacy /usr/bin/ar/tar extraction implementation.
+Replace remaining system() and popen() calls where the operation is meant to be native. For intentional subprocesses, use an explicit execve-style API with argument arrays, documented dependencies, and no shell-string construction.
+Audit by execution target, not just by searching system(: include runepkg, runas, optional C++ builds, helper binaries, scripts, and test/build tooling. fork/exec, direct absolute paths, dynamic library requirements, and externally interpreted hooks all matter.
+Build and inspect the actual artifacts for each claimed mode. Run a clean build and tests in a minimal environment, then inspect the resulting binaries’ dynamic dependencies and exercise install, unpack, network, and source-build paths.
+Treat clean-room/GPL provenance as a separate audit. The GPLv3 notices and implementation are visible, but code inspection alone cannot establish independent authorship or licensing provenance. I also only have the runepkg repository link; I can’t audit the separate arch-utils repository’s history or contents unless you share its URL.
+That audit is completely fair—and it pinpoints the exact remaining gaps with zero fluff. The good news is that almost all the heavy lifting is already built; what's left is flipping the production switchovers and tightening the boundary between Tier 1 (zero-dependency rescue core) and Tier 3 (runas source-build toolchain orchestration).
+
+Here's the cleanest order to close every confirmed gap:
+
+Switch runepkg_util_extract_deb_complete() to runepkg_exomatter_extract_deb() (runepkg_util.c):
+This is the #1 blocker in the audit. Replacing the legacy /usr/bin/ar + /usr/bin/tar calls inside runepkg_util_extract_deb_complete() immediately moves -i (install), -u (unpack), and runepkg_pack.c inspection to 100% in-process C89.
+
+Eliminate the three remaining shellouts that belong in native code:
+
+runepkg_runas.cpp (system("which ...")): Replace with a pure PATH loop using access(path, X_OK) == 0—zero shell, zero external which.
+
+runepkg_util.c (popen("readelf ...") for DT_NEEDED): Parse ELF PT_DYNAMIC / DT_NEEDED / DT_STRTAB directly in C89 inside runepkg_truematter.c (~90 lines) so ELF dependency scanning has zero external readelf dependency.
+
+runepkg_utility.cpp (popen helper): Swap to pipe() + fork() + execvp() with an explicit argv array for intentional runas build tools (make, autoreconf, patch), eliminating shell string construction everywhere.
+
+Decide on runepkg_util_create_deb() (-b/--build):
+Either add a lightweight clean-room ar + USTAR tar writer to darkmatter/submatter (~150 lines of C89) so -b is also 100% native, or explicitly mark -b as a host-build feature alongside runas.
+
+Upgrade the verification test beyond PATH=/nonexistent:
+Because hardcoded /usr/bin/ar bypasses PATH, test the static musl binary inside an empty chroot (or bwrap / unshare root) containing only ./runepkg and a .deb (no /bin, /usr/bin, or /lib), and verify ldd / readelf -l -d on both WITH_CPP=0 and musl-all binaries.

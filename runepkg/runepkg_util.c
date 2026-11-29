@@ -18,6 +18,7 @@
 #include "runepkg_config.h"
 #include "runepkg_defensive.h"
 #include "runepkg_cpp_ffi.h"
+#include "runepkg_exomatter.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -96,37 +97,35 @@ void runepkg_util_free_and_null(char **ptr) {
     }
 }
 
+#include "runepkg_truematter.h"
+
+typedef struct {
+    char ***deps;
+    int *count;
+} elf_deps_ctx_t;
+
+static runepkg_matter_status_t elf_needed_cb(const char *libname, void *user_ctx) {
+    elf_deps_ctx_t *ctx = (elf_deps_ctx_t *)user_ctx;
+    *ctx->deps = (char **)realloc(*ctx->deps, sizeof(char *) * (*ctx->count + 1));
+    (*ctx->deps)[(*ctx->count)++] = strdup(libname);
+    return RUNEPKG_MATTER_OK;
+}
+
 int runepkg_util_get_elf_dependencies(const char *elf_path, const char *readelf_bin, char ***out_deps, int *out_count) {
-    const char *bin;
-    char cmd[PATH_MAX + 64];
-    FILE *pipe;
-    char line[512];
+    elf_deps_ctx_t ctx;
+    (void)readelf_bin; /* Ignored, strictly parsing via C89 now */
 
     if (!elf_path || !out_deps || !out_count) return -1;
     *out_deps = NULL;
     *out_count = 0;
 
-    bin = readelf_bin ? readelf_bin : "readelf";
-    snprintf(cmd, sizeof(cmd), "%s -d \"%s\"", bin, elf_path);
+    ctx.deps = out_deps;
+    ctx.count = out_count;
 
-    pipe = popen(cmd, "r");
-    if (!pipe) return -1;
-
-    while (fgets(line, sizeof(line), pipe)) {
-        if (strstr(line, "(NEEDED)")) {
-            char *start = strchr(line, '[');
-            char *end = strchr(line, ']');
-            if (start && end && end > start) {
-                char *libname;
-                *end = '\0';
-                libname = strdup(start + 1);
-                *out_deps = (char **)realloc(*out_deps, sizeof(char *) * (*out_count + 1));
-                (*out_deps)[(*out_count)++] = libname;
-            }
-        }
+    if (runepkg_truematter_elf_get_needed(elf_path, elf_needed_cb, &ctx) != RUNEPKG_MATTER_OK) {
+        return -1;
     }
 
-    pclose(pipe);
     return 0;
 }
 
@@ -1363,172 +1362,7 @@ int runepkg_util_execute_command_silent(const char *command_path, char *const ar
 
 /* --- .deb Package Operations --- */
 
-static int extract_deb_archive(const char *deb_path, const char *destination_dir) {
-    char *absolute_deb_path;
-    char current_dir[PATH_MAX];
-    char *ar_path;
-    char *argv_ar[4];
-    int result;
-
-    runepkg_util_log_verbose("Extracting .deb file '%s' to '%s'...\n", deb_path, destination_dir);
-
-    if (runepkg_util_create_dir_recursive(destination_dir, 0777) != 0) {
-        runepkg_util_error("Failed to create destination directory for .deb extraction.\n");
-        return -1;
-    }
-    chmod(destination_dir, 0777);
-
-    absolute_deb_path = realpath(deb_path, NULL);
-    if (!absolute_deb_path) {
-        perror("Failed to resolve absolute path for .deb file");
-        runepkg_util_error("Could not resolve absolute path for '%s'.\n", deb_path);
-        return -1;
-    }
-
-    if (getcwd(current_dir, sizeof(current_dir)) == NULL) {
-        perror("getcwd failed");
-        runepkg_util_error("Failed to get current working directory.\n");
-        free(absolute_deb_path);
-        return -1;
-    }
-
-    if (chdir(destination_dir) != 0) {
-        perror("Failed to change directory for .deb extraction");
-        runepkg_util_error("Could not change to '%s'.\n", destination_dir);
-        free(absolute_deb_path);
-        return -1;
-    }
-
-    ar_path = "/usr/bin/ar";
-    argv_ar[0] = "ar";
-    argv_ar[1] = "-x";
-    argv_ar[2] = absolute_deb_path;
-    argv_ar[3] = NULL;
-
-    result = runepkg_util_execute_command(ar_path, argv_ar);
-
-    if (chdir(current_dir) != 0) {
-        perror("Failed to change back to original directory");
-        runepkg_util_log_verbose("Continuing, but directory state is unexpected.\n");
-    }
-
-    free(absolute_deb_path);
-
-    if (result != 0) {
-        runepkg_util_error("Failed to execute 'ar' for .deb extraction.\n");
-        return -1;
-    }
-
-    runepkg_util_log_verbose(".deb components extracted successfully.\n");
-    return 0;
-}
-
-static int find_tar_archives(const char *deb_extract_dir, char **control_archive_path, char **data_archive_path) {
-    DIR *dp;
-    struct dirent *entry;
-    int found_control = 0;
-    int found_data = 0;
-
-    *control_archive_path = NULL;
-    *data_archive_path = NULL;
-
-    dp = opendir(deb_extract_dir);
-    if (dp == NULL) {
-        perror("Error opening deb extract directory");
-        return -1;
-    }
-
-    while ((entry = readdir(dp)) != NULL) {
-        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
-            continue;
-        }
-
-        if (strncmp(entry->d_name, "control.tar.", 12) == 0) {
-            *control_archive_path = runepkg_util_concat_path(deb_extract_dir, entry->d_name);
-            found_control = 1;
-            runepkg_util_log_verbose("Found control archive: %s\n", entry->d_name);
-        } else if (strncmp(entry->d_name, "data.tar.", 9) == 0) {
-            *data_archive_path = runepkg_util_concat_path(deb_extract_dir, entry->d_name);
-            found_data = 1;
-            runepkg_util_log_verbose("Found data archive: %s\n", entry->d_name);
-        }
-
-        if (found_control && found_data) {
-            break;
-        }
-    }
-    closedir(dp);
-
-    if (!found_control || !found_data) {
-        runepkg_util_error("Could not find both control.tar.* and data.tar.* archives.\n");
-        runepkg_util_free_and_null(control_archive_path);
-        runepkg_util_free_and_null(data_archive_path);
-        return -1;
-    }
-
-    return 0;
-}
-
-static int extract_tar_archive(const char *archive_path, const char *destination_dir) {
-    char *archive_name;
-    char *tar_path;
-    char *argv_tar[8];
-    int result;
-#ifdef ENABLE_CPP_FFI
-    char sanitized_dest[PATH_MAX];
-#endif
-
-    if (!archive_path || !destination_dir) {
-        runepkg_util_error("extract_tar_archive: NULL archive_path or destination_dir.\n");
-        return -1;
-    }
-
-#ifdef ENABLE_CPP_FFI
-    if (!runepkg_security_sanitize_path(destination_dir, ".", sanitized_dest, sizeof(sanitized_dest))) {
-        runepkg_util_security_blocked("Target extraction directory fails security path sanitization: %s\n", destination_dir);
-        return -1;
-    }
-#endif
-
-    archive_name = basename((char*)archive_path);
-    runepkg_util_log_verbose("Extracting tar archive '%s' to '%s'...\n", archive_name, destination_dir);
-
-    if (!runepkg_util_file_exists(archive_path)) {
-        runepkg_util_error("Tar archive file not found: %s\n", archive_path);
-        return -1;
-    }
-
-    if (runepkg_util_create_dir_recursive(destination_dir, 0777) != 0) {
-        runepkg_util_error("Failed to create destination directory for tar extraction.\n");
-        return -1;
-    }
-    chmod(destination_dir, 0777);
-
-    tar_path = "/usr/bin/tar";
-
-    argv_tar[0] = "tar";
-    argv_tar[1] = "--force-local";
-    argv_tar[2] = "-xf";
-    argv_tar[3] = (char *)archive_path;
-    argv_tar[4] = "-C";
-    argv_tar[5] = (char *)destination_dir;
-    argv_tar[6] = NULL;
-
-    result = runepkg_util_execute_command(tar_path, argv_tar);
-
-    if (result != 0) {
-        runepkg_util_error("Failed to execute 'tar' for archive extraction.\n");
-        return -1;
-    }
-
-    runepkg_util_log_verbose("Tar archive extracted successfully.\n");
-    return 0;
-}
-
 int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_dir) {
-    char *temp_dir;
-    char *control_archive_path = NULL;
-    char *data_archive_path = NULL;
     char *control_extract_dir;
     char *data_extract_dir;
 #ifdef ENABLE_CPP_FFI
@@ -1558,66 +1392,35 @@ int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_
         return -1;
     }
 
-    temp_dir = runepkg_util_concat_path(extract_dir, "temp_deb_extract");
-    if (!temp_dir) {
-        runepkg_util_error("Failed to create temporary directory path.\n");
-        return -1;
-    }
-
-    if (extract_deb_archive(deb_path, temp_dir) != 0) {
-        runepkg_util_error("Failed to extract .deb archive.\n");
-        runepkg_util_free_and_null(&temp_dir);
-        return -1;
-    }
-
-    if (find_tar_archives(temp_dir, &control_archive_path, &data_archive_path) != 0) {
-        runepkg_util_error("Failed to find tar archives in .deb extraction.\n");
-        runepkg_util_free_and_null(&temp_dir);
-        return -1;
-    }
-
     control_extract_dir = runepkg_util_concat_path(extract_dir, "control");
     data_extract_dir = runepkg_util_concat_path(extract_dir, "data");
-    
+
     if (!control_extract_dir || !data_extract_dir) {
         runepkg_util_error("Failed to create extraction directory paths.\n");
-        runepkg_util_free_and_null(&temp_dir);
-        runepkg_util_free_and_null(&control_archive_path);
-        runepkg_util_free_and_null(&data_archive_path);
         runepkg_util_free_and_null(&control_extract_dir);
         runepkg_util_free_and_null(&data_extract_dir);
         return -1;
     }
 
-    if (extract_tar_archive(control_archive_path, control_extract_dir) != 0) {
-        runepkg_util_error("Failed to extract control archive.\n");
-        runepkg_util_free_and_null(&temp_dir);
-        runepkg_util_free_and_null(&control_archive_path);
-        runepkg_util_free_and_null(&data_archive_path);
-        runepkg_util_free_and_null(&control_extract_dir);
-        runepkg_util_free_and_null(&data_extract_dir);
-        return -1;
+    runepkg_util_create_dir_recursive(control_extract_dir, 0777);
+    runepkg_util_create_dir_recursive(data_extract_dir, 0777);
+
+    {
+        runepkg_deb_extract_opts_t opts;
+        runepkg_matter_status_t st;
+        memset(&opts, 0, sizeof(opts));
+        opts.control_out_dir = control_extract_dir;
+        opts.data_out_dir = data_extract_dir;
+
+        st = runepkg_exomatter_extract_deb(deb_path, &opts);
+        if (st != RUNEPKG_MATTER_OK) {
+            runepkg_util_error("Failed to extract .deb via runepkg_exomatter: %s\n", runepkg_matter_strerror(st));
+            runepkg_util_free_and_null(&control_extract_dir);
+            runepkg_util_free_and_null(&data_extract_dir);
+            return -1;
+        }
     }
 
-    if (extract_tar_archive(data_archive_path, data_extract_dir) != 0) {
-        runepkg_util_error("Failed to extract data archive.\n");
-        if (temp_dir) runepkg_storage_remove_directory_tree(temp_dir);
-        runepkg_util_free_and_null(&temp_dir);
-        runepkg_util_free_and_null(&control_archive_path);
-        runepkg_util_free_and_null(&data_archive_path);
-        runepkg_util_free_and_null(&control_extract_dir);
-        runepkg_util_free_and_null(&data_extract_dir);
-        return -1;
-    }
-
-    /* Clean up temporary raw ar extraction directory */
-    if (temp_dir) {
-        runepkg_storage_remove_directory_tree(temp_dir);
-    }
-
-    runepkg_util_free_and_null(&temp_dir);
-    runepkg_util_free_and_null(&control_archive_path);
-    runepkg_util_free_and_null(&data_archive_path);
     runepkg_util_free_and_null(&control_extract_dir);
     runepkg_util_free_and_null(&data_extract_dir);
 

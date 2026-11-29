@@ -129,8 +129,22 @@ static int ensure_host_build_dependencies(const char *pkg_name) {
         std::string cmd_check, pkg_mapped;
         get_tool_mappings(tool_token, cmd_check, pkg_mapped);
 
-        char *which_argv[] = { (char *)"which", (char *)cmd_check.c_str(), NULL };
-        int present = (runepkg_util_execute_command_silent("which", which_argv) == 0);
+        bool present = false;
+        const char *path_env = getenv("PATH");
+        if (path_env) {
+            char path_buf[32768];
+            runepkg_util_safe_strncpy(path_buf, path_env, sizeof(path_buf));
+            char *dir = strtok(path_buf, ":");
+            while (dir) {
+                char full_path[PATH_MAX];
+                snprintf(full_path, sizeof(full_path), "%s/%s", dir, cmd_check.c_str());
+                if (access(full_path, X_OK) == 0) {
+                    present = true;
+                    break;
+                }
+                dir = strtok(NULL, ":");
+            }
+        }
 
         if (!present) {
             if (unique_pkgs.find(pkg_mapped) == unique_pkgs.end()) {
