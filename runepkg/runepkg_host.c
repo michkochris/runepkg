@@ -639,7 +639,6 @@ int runepkg_host_unregister_removal(const char *pkg_name) {
     char info_pattern[PATH_MAX + 128];
     glob_t glob_result;
     int i;
-    char cmd[PATH_MAX + 128];
     char pkg_path[PATH_MAX * 4];
     char host_db_dir[PATH_MAX * 2];
 
@@ -663,11 +662,15 @@ int runepkg_host_unregister_removal(const char *pkg_name) {
 
         /* If privileged, also invoke dpkg --purge --force-depends to clean up status database */
         if (runepkg_host_is_privileged() && access("/usr/bin/dpkg", X_OK) == 0) {
-            snprintf(cmd, sizeof(cmd), "dpkg --purge --force-depends %s >/dev/null 2>&1", pkg_name);
-            {
-                int sys_ret = system(cmd);
-                (void)sys_ret;
-            }
+            char *dpkg_argv[5];
+            int sys_ret;
+            dpkg_argv[0] = (char *)"dpkg";
+            dpkg_argv[1] = (char *)"--purge";
+            dpkg_argv[2] = (char *)"--force-depends";
+            dpkg_argv[3] = (char *)pkg_name;
+            dpkg_argv[4] = NULL;
+            sys_ret = runepkg_util_execute_command_silent("/usr/bin/dpkg", dpkg_argv);
+            (void)sys_ret;
         }
     }
 

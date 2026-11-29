@@ -15,6 +15,11 @@
 
 extern "C" {
 #include "runepkg_util.h"
+#include "runepkg_voidmatter.h"
+#include "runepkg_neomatter.h"
+#include "runepkg_rawmatter.h"
+#include "runepkg_fluxmatter.h"
+#include "runepkg_submatter.h"
 }
 
 #include <fstream>
@@ -28,6 +33,7 @@ extern "C" {
 #include <iomanip>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 namespace runepkg::util {
 
@@ -164,12 +170,62 @@ bool create_directories_secure(const std::filesystem::path& dir_path, mode_t mod
         return std::filesystem::is_directory(dir_path, ec);
     }
 
-    if (!std::filesystem::create_directories(dir_path, ec) && ec) {
+    runepkg_mkdir_opts_t opts;
+    memset(&opts, 0, sizeof(opts));
+    opts.parents = 1;
+    opts.mode = mode;
+    return runepkg_neomatter_mkdir(&opts, dir_path.c_str()) == RUNEPKG_MATTER_OK;
+}
+
+bool remove_recursive(const std::filesystem::path& target) {
+    runepkg_rm_opts_t opts;
+    memset(&opts, 0, sizeof(opts));
+    opts.recursive = 1;
+    opts.force = 1;
+    return runepkg_voidmatter_remove(&opts, target.c_str()) == RUNEPKG_MATTER_OK;
+}
+
+bool copy_tree(const std::filesystem::path& src, const std::filesystem::path& dst) {
+    runepkg_cp_opts_t opts;
+    memset(&opts, 0, sizeof(opts));
+    opts.recursive = 1;
+    opts.preserve = 1;
+    opts.force = 1;
+    opts.atomic = 1;
+    return runepkg_neomatter_copy_tree(&opts, src.c_str(), dst.c_str()) == RUNEPKG_MATTER_OK;
+}
+
+bool extract_tar(const std::filesystem::path& tarball, const std::filesystem::path& dest_dir) {
+    int fd = open(tarball.c_str(), O_RDONLY);
+    if (fd < 0) return false;
+
+    runepkg_format_t fmt = runepkg_fluxmatter_format_from_name(tarball.c_str());
+    if (fmt == RUNEPKG_FMT_UNKNOWN) fmt = RUNEPKG_FMT_RAW;
+
+    runepkg_stream_t raw_s;
+    runepkg_raw_fd_ctx_t raw_ctx;
+    runepkg_rawmatter_init_fd_stream(&raw_s, &raw_ctx, fd, 1, 0);
+
+    runepkg_stream_t dec_s;
+    runepkg_flux_opts_t fopts;
+    memset(&fopts, 0, sizeof(fopts));
+    fopts.fmt = fmt;
+
+    if (runepkg_fluxmatter_open_decompress(&raw_s, &fopts, &dec_s) != RUNEPKG_MATTER_OK) {
+        runepkg_rawmatter_close(&raw_s);
         return false;
     }
 
-    chmod(dir_path.c_str(), mode);
-    return true;
+    runepkg_tar_opts_t topts;
+    memset(&topts, 0, sizeof(topts));
+    topts.strip_leading_dot = 1;
+
+    runepkg_matter_status_t st = runepkg_submatter_extract_to_dir(&dec_s, dest_dir.c_str(), &topts, 0);
+
+    runepkg_rawmatter_close(&dec_s);
+    runepkg_rawmatter_close(&raw_s);
+
+    return st == RUNEPKG_MATTER_OK;
 }
 
 bool exec_command(const std::string& cmd, std::string& output_out, int& exit_code_out) {

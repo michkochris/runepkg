@@ -16,13 +16,15 @@
 #include <string.h>
 #include <ctype.h>
 #include <dirent.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <limits.h>
 
 #include "runepkg_psychic.h"
 #include "runepkg_util.h"
 #include "runepkg_config.h"
+#include "runepkg_neomatter.h"
+#include "runepkg_voidmatter.h"
+#include "runepkg_matter.h"
+#include <unistd.h>
 
 #define PSYCHIC_MAX_MATRIX_ENTRIES 512
 
@@ -727,7 +729,6 @@ int runepkg_psychic_reconcile_ld_symlink(const char *sysroot_path) {
     char sh_path[PATH_MAX];
     char dash_bin[PATH_MAX];
     char usr_dir[PATH_MAX];
-    char cmd[PATH_MAX * 4 + 256];
     char target_val[64];
 
     if (!sysroot_path || sysroot_path[0] == '\0') {
@@ -750,15 +751,32 @@ int runepkg_psychic_reconcile_ld_symlink(const char *sysroot_path) {
         }
 
         if (lstat(path_buf, &st) == 0 && !S_ISLNK(st.st_mode) && S_ISDIR(st.st_mode)) {
+            runepkg_cp_opts_t cp_opts;
+            runepkg_rm_opts_t rm_opts;
+            const char *eff_sysroot;
+
             if (root[0] != '\0') {
                 snprintf(usr_dir, sizeof(usr_dir), "%s/usr/%s", root, dirs[d]);
             } else {
                 snprintf(usr_dir, sizeof(usr_dir), "/usr/%s", dirs[d]);
             }
-            snprintf(cmd, sizeof(cmd), "mkdir -p %s && cp -a %s/. %s/ 2>/dev/null || true", usr_dir, path_buf, usr_dir);
-            if (system(cmd) != 0) { /* handled */ }
-            snprintf(cmd, sizeof(cmd), "rm -rf %s", path_buf);
-            if (system(cmd) != 0) { /* handled */ }
+
+            eff_sysroot = (root[0] != '\0' && strcmp(root, "/") != 0) ? root : NULL;
+
+            memset(&cp_opts, 0, sizeof(cp_opts));
+            cp_opts.recursive = 1;
+            cp_opts.preserve  = 1;
+            cp_opts.force     = 1;
+            cp_opts.atomic    = 1;
+            cp_opts.sysroot   = eff_sysroot;
+
+            if (runepkg_neomatter_copy_tree(&cp_opts, path_buf, usr_dir) == RUNEPKG_MATTER_OK) {
+                memset(&rm_opts, 0, sizeof(rm_opts));
+                rm_opts.recursive = 1;
+                rm_opts.force     = 1;
+                rm_opts.sysroot   = eff_sysroot;
+                (void)runepkg_voidmatter_remove(&rm_opts, path_buf);
+            }
         }
         if (lstat(path_buf, &st) != 0) {
             snprintf(target_val, sizeof(target_val), "usr/%s", dirs[d]);

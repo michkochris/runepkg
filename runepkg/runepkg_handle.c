@@ -40,7 +40,7 @@
 #include "runepkg_hash.h"
 #include "runepkg_storage.h"
 #include "runepkg_util.h"
-#include "runepkg_md5sums.h"
+#include "runepkg_digest.h"
 #include "runepkg_crypto.h"
 #include "runepkg_host.h"
 #include "runepkg_psychic.h"
@@ -1367,7 +1367,7 @@ int handle_md5_check(const char *package_name) {
             {
                 char *full = runepkg_util_concat_path(g_system_install_root, rel);
                 char act[33];
-                if (runepkg_md5_file(full, act) == 0) {
+                if (runepkg_digest_file_md5(full, act) == 0) {
                     if (strcmp(exp, act) == 0) {
                         ok++;
                     } else {

@@ -1,0 +1,74 @@
+# ******************************************************************************
+# * Filename:    Makefile.archutils
+# * Author:      <michkochris@gmail.com>
+# * Date:        2026-11-28
+# * Description: Standalone dual-mode build for arch-utils CLI, libarchutils.a, and libarchutils.so
+# * LICENSE:     GPLv3
+# ******************************************************************************/
+
+CC        ?= gcc
+AR        ?= ar
+MUSL      ?= 0
+WITH_ZLIB ?= 0
+WITH_LZMA ?= 0
+WITH_ZSTD ?= 0
+PREFIX    ?= /opt/arch-utils
+
+BASE_CFLAGS := -Wall -Wextra -Wpedantic -Werror -Wshadow -Wformat=2 -Wundef \
+               -std=c89 -D_GNU_SOURCE -D_XOPEN_SOURCE=700 -g -O2 \
+               -D_FORTIFY_SOURCE=2 -fstack-protector-strong -I. -Iinclude
+
+ifeq ($(MUSL),1)
+  CC := musl-gcc
+  BASE_CFLAGS += -fno-stack-protector -U_FORTIFY_SOURCE
+  BIN_LDFLAGS += -static
+endif
+
+LIBS :=
+ifeq ($(WITH_ZLIB),1)
+  BASE_CFLAGS += -DRUNEPKG_HAVE_ZLIB
+  LIBS        += -lz
+endif
+ifeq ($(WITH_LZMA),1)
+  BASE_CFLAGS += -DRUNEPKG_HAVE_LZMA
+  LIBS        += -llzma
+endif
+ifeq ($(WITH_ZSTD),1)
+  BASE_CFLAGS += -DRUNEPKG_HAVE_ZSTD
+  LIBS        += -lzstd
+endif
+
+CORE_SRCS := runepkg_truematter.c runepkg_rawmatter.c runepkg_neomatter.c \
+             runepkg_voidmatter.c runepkg_mirrormatter.c runepkg_spinmatter.c \
+             runepkg_darkmatter.c runepkg_fluxmatter.c runepkg_oddmatter.c \
+             runepkg_submatter.c runepkg_exomatter.c runepkg_digest.c \
+             runepkg_redmatter.c runepkg_protomatter.c runepkg_graymatter.c \
+             runepkg_nullmatter.c
+
+LIB_OBJS := $(CORE_SRCS:.c=.pic.o)
+
+.PHONY: all clean install
+
+all: arch-utils libarchutils.a libarchutils.so
+
+%.pic.o: %.c
+	$(CC) $(BASE_CFLAGS) -fPIC -c $< -o $@
+
+libarchutils.a: $(LIB_OBJS)
+	$(AR) rcs $@ $(LIB_OBJS)
+
+libarchutils.so: $(LIB_OBJS)
+	$(CC) -shared -Wl,-soname,libarchutils.so.1 $(LIB_OBJS) -o $@ $(LIBS)
+
+arch-utils: arch_utils_main.c libarchutils.a
+	$(CC) $(BASE_CFLAGS) arch_utils_main.c libarchutils.a $(BIN_LDFLAGS) $(LIBS) -o $@
+
+install: all
+	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include/archutils
+	cp arch-utils $(DESTDIR)$(PREFIX)/bin/arch-utils
+	chmod 755 $(DESTDIR)$(PREFIX)/bin/arch-utils
+	cp libarchutils.a libarchutils.so $(DESTDIR)$(PREFIX)/lib/
+	cp include/archutils/*.h $(DESTDIR)$(PREFIX)/include/archutils/
+
+clean:
+	rm -f $(LIB_OBJS) arch-utils libarchutils.a libarchutils.so

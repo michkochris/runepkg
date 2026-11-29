@@ -30,6 +30,7 @@
 #include "runepkg_multiarch.hpp"
 #include "runepkg_runas.hpp"
 #include "runepkg_cpp_ffi.h"
+#include "runepkg_utility.hpp"
 
 extern "C" {
     #include "runepkg_config.h"
@@ -100,9 +101,8 @@ static bool extract_source_archives(const std::string& build_dir, const std::str
 
     if (orig_tarball.empty()) return false;
 
-    /* Extract upstream orig tarball into build_dir using native tar */
-    std::string cmd1 = "tar -xf " + orig_tarball.string() + " -C " + build_dir + " > /dev/null 2>&1";
-    if (system(cmd1.c_str()) != 0) return false;
+    /* Extract upstream orig tarball into build_dir using native C89 runepkg_submatter */
+    if (!runepkg::util::extract_tar(orig_tarball, build_dir)) return false;
 
     /* Find the extracted source directory */
     fs::path extracted_dir;
@@ -120,8 +120,7 @@ static bool extract_source_archives(const std::string& build_dir, const std::str
 
     /* Extract debian overlay tarball into source directory if present */
     if (!debian_tarball.empty()) {
-        std::string cmd2 = "tar -xf " + debian_tarball.string() + " -C " + extracted_dir.string() + " > /dev/null 2>&1";
-        int res2 = system(cmd2.c_str());
+        bool res2 = runepkg::util::extract_tar(debian_tarball, extracted_dir);
         (void)res2;
     }
 
@@ -243,7 +242,8 @@ public:
         sanitize_autotools_timestamps(source_tree_root);
         if (fs::exists(source_tree_root / "configure.ac") || fs::exists(source_tree_root / "configure.in")) {
             std::cout << "\033[1;36m[autotools]\033[0m Regenerating build system via autoreconf -fiv..." << std::endl;
-            int ar_res = system("autoreconf -fiv > /dev/null 2>&1");
+            char *ar_argv[] = { (char *)"autoreconf", (char *)"-fiv", NULL };
+            int ar_res = runepkg_util_execute_command_silent("autoreconf", ar_argv);
             (void)ar_res;
         }
 

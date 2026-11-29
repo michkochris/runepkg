@@ -35,6 +35,7 @@
 #include "runepkg_host.h"
 #include "runepkg_psychic.h"
 #include "runepkg_antimatter.h"
+#include "runepkg_nullmatter.h"
 
 #ifdef ENABLE_CPP_FFI
 #include "runepkg_cpp_ffi.h"
@@ -47,6 +48,7 @@ typedef struct {
     int target_error;
     int show_help;
     int show_version;
+    int applet_index;
 } CliPlan;
 
 /* Global variables are defined in runepkg_config.c */
@@ -85,6 +87,16 @@ static void parse_cli_plan(int argc, char *argv[], CliPlan *plan) {
     memset(plan, 0, sizeof(*plan));
 
     for (i = 1; i < argc; ++i) {
+        /*
+         * Stop global flag scanning at the first built-in utility applet token
+         * so applet flags (e.g. chown -h, rm -rf, cp -a, ar -x) are never
+         * intercepted by runepkg's own option parser.
+         */
+        if (runepkg_nullmatter_is_applet(argv[i])) {
+            plan->applet_index = i;
+            break;
+        }
+
         if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--verbose") == 0) {
             g_verbose_mode = true;
         } else if (strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--force") == 0) {
@@ -242,6 +254,9 @@ void usage(void) {
     printf("                                          Guarantees atomic state and system integrity by tracking\n");
     printf("                                          transactional boundaries from start to finish.\n");
     printf("  verify <pkg>                            Cryptographic package verification using GPG.\n\n");
+    printf("\nBuilt-in Clean-Room Applets (Zero-Dependency C89). Invoke as `runepkg <utility> [options]`:\n");
+    printf("  ar tx | tar -xtzJvfC | gzip | xz | zstd | mkdir -pm | rm -rRf | cp -arRpf |\n");
+    printf("  ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn\n");
 
     handle_version();
 }
@@ -296,11 +311,29 @@ static int handle_remove_profile(const char *profile_arg) {
     }
 }
 
+static const char *cli_basename(const char *path) {
+    const char *slash;
+    if (!path) {
+        return "";
+    }
+    slash = strrchr(path, '/');
+    return slash ? (slash + 1) : path;
+}
+
 int main(int argc, char *argv[]) {
     CliPlan plan;
+    const char *prog_name;
     int i;
     int cli_failed = 0;
     int init_rc;
+
+    /* Multi-call symlink invocation (e.g. symlink /opt/arch-utils/bin/tar -> runepkg) */
+    prog_name = cli_basename((argc > 0 && argv[0]) ? argv[0] : "runepkg");
+    if (strcmp(prog_name, "runepkg") != 0 && runepkg_nullmatter_is_applet(prog_name)) {
+        runepkg_nullmatter_ctx_t nctx;
+        memset(&nctx, 0, sizeof(nctx));
+        return runepkg_nullmatter_dispatch(&nctx, prog_name, argc, argv);
+    }
 
     if (argc >= 4 && getenv("COMP_LINE") != NULL && is_completion_trigger(argv)) {
         g_completion_mode = true;
@@ -310,6 +343,32 @@ int main(int argc, char *argv[]) {
     }
 
     parse_cli_plan(argc, argv, &plan);
+
+    /*
+     * Fast-path zero-dependency applet execution:
+     * Runs without requiring runepkg_init() or host config/DB so rescue commands
+     * survive unconditionally under PATH=/nonexistent on wiped/minimal hosts.
+     */
+    if (plan.applet_index > 0) {
+        runepkg_nullmatter_ctx_t nctx;
+
+        if (plan.raw_target) {
+            if (apply_target_plan(&plan) != 0) {
+                return EXIT_FAILURE;
+            }
+        }
+
+        memset(&nctx, 0, sizeof(nctx));
+        nctx.sysroot = (g_target_sysroot && g_target_sysroot[0] != '\0') ? g_target_sysroot : NULL;
+        nctx.verbose = g_verbose_mode ? 1 : 0;
+
+        return runepkg_nullmatter_dispatch(
+            &nctx,
+            argv[plan.applet_index],
+            argc - plan.applet_index,
+            argv + plan.applet_index
+        );
+    }
 
     /* If --target was not passed on CLI, execute decontamination plunger check */
     if (!plan.raw_target) {

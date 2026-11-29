@@ -57,6 +57,9 @@ extern "C" {
     #include "runepkg_completion.h"
     #include "runepkg_host.h"
     #include "runepkg_psychic.h"
+    #include "runepkg_rawmatter.h"
+    #include "runepkg_fluxmatter.h"
+    #include "runepkg_matter.h"
 }
 
 // Architecture - dynamic lookup from host integration or active profile
@@ -404,11 +407,22 @@ static bool decompress_file(const std::string& src, const std::string& dest) {
     if (src.size() > 3 && src.substr(src.size() - 3) == ".gz") {
         return decompress_gz(src, dest);
     } else if (src.size() > 3 && src.substr(src.size() - 3) == ".xz") {
-        std::string cmd = "xz -dc '" + src + "' > '" + dest + "'";
-        int rc = system(cmd.c_str());
-        if (rc == 0 && runepkg_util_file_exists(dest.c_str())) {
-            struct stat st;
-            if (stat(dest.c_str(), &st) == 0 && st.st_size > 0) return true;
+        runepkg_stream_t in_s;
+        runepkg_stream_t out_s;
+        runepkg_raw_fd_ctx_t in_ctx;
+        runepkg_raw_fd_ctx_t out_ctx;
+        int in_fd = open(src.c_str(), O_RDONLY);
+        int out_fd = open(dest.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (in_fd >= 0 && out_fd >= 0) {
+            runepkg_rawmatter_init_fd_stream(&in_s, &in_ctx, in_fd, 1, 0);
+            runepkg_rawmatter_init_fd_stream(&out_s, &out_ctx, out_fd, 1, 0);
+            runepkg_matter_status_t st = runepkg_fluxmatter_decompress_stream(&in_s, &out_s, RUNEPKG_FMT_XZ, 0);
+            runepkg_rawmatter_close(&in_s);
+            runepkg_rawmatter_close(&out_s);
+            if (st == RUNEPKG_MATTER_OK) return true;
+        } else {
+            if (in_fd >= 0) close(in_fd);
+            if (out_fd >= 0) close(out_fd);
         }
         return false;
     } else {

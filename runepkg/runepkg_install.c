@@ -22,7 +22,7 @@
 #include "runepkg_storage.h"
 #include "runepkg_crypto.h"
 #include "runepkg_handle.h"
-#include "runepkg_md5sums.h"
+#include "runepkg_digest.h"
 #include "runepkg_host.h"
 #include "runepkg_antimatter.h"
 #include "runepkg_psychic.h"
@@ -228,7 +228,7 @@ int runepkg_install_verify_md5(const PkgInfo *pkg_info) {
             continue;
         }
 
-        if (runepkg_md5_file(full_path, actual_md5) != 0) {
+        if (runepkg_digest_file_md5(full_path, actual_md5) != 0) {
             /* Check if file exists; if it doesn't, it's a real integrity error. */
             if (lstat(full_path, &st) == 0 && !S_ISREG(st.st_mode)) {
                 free(full_path);

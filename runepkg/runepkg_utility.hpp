@@ -70,6 +70,15 @@ std::vector<std::string> read_file_lines(const std::filesystem::path& filepath);
 /** Recursively creates directories with secure permissions (default 0755). */
 bool create_directories_secure(const std::filesystem::path& dir_path, mode_t mode = 0755);
 
+/** Removes a directory tree or file securely. */
+bool remove_recursive(const std::filesystem::path& target);
+
+/** Copies a directory tree or file securely. */
+bool copy_tree(const std::filesystem::path& src, const std::filesystem::path& dst);
+
+/** Extracts a tarball (supports gz, xz, zstd) into a destination directory. */
+bool extract_tar(const std::filesystem::path& tarball, const std::filesystem::path& dest_dir);
+
 /* --- Process Execution Helpers --- */
 
 /** Executes command line via popen, capturing stdout/stderr and exit code. */

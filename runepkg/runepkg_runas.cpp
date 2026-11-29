@@ -36,6 +36,7 @@ extern "C" {
 #include "runepkg_host.h"
 #include "runepkg_handle.h"
 #include "runepkg_psychic.h"
+#include "runepkg_util.h"
 }
 
 /* Interleaved Fast Autocomplete Engine Hook for runas (uses memory-mapped pkginfo.bin index) */
@@ -128,9 +129,8 @@ static int ensure_host_build_dependencies(const char *pkg_name) {
         std::string cmd_check, pkg_mapped;
         get_tool_mappings(tool_token, cmd_check, pkg_mapped);
 
-        char cmd[PATH_MAX];
-        snprintf(cmd, sizeof(cmd), "which %s >/dev/null 2>&1", cmd_check.c_str());
-        int present = (system(cmd) == 0);
+        char *which_argv[] = { (char *)"which", (char *)cmd_check.c_str(), NULL };
+        int present = (runepkg_util_execute_command_silent("which", which_argv) == 0);
 
         if (!present) {
             if (unique_pkgs.find(pkg_mapped) == unique_pkgs.end()) {

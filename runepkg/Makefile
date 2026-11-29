@@ -114,8 +114,12 @@ RUNAS_TARGET = runas
 
 C_SOURCES = runepkg_cli.c runepkg_handle.c runepkg_config.c runepkg_util.c \
             runepkg_pack.c runepkg_hash.c runepkg_storage.c runepkg_defensive.c \
-            runepkg_completion.c runepkg_install.c runepkg_md5sums.c runepkg_crypto.c \
-            runepkg_host.c runepkg_state.c runepkg_psychic.c runepkg_antimatter.c
+            runepkg_completion.c runepkg_install.c  runepkg_crypto.c \
+            runepkg_host.c runepkg_state.c runepkg_psychic.c runepkg_antimatter.c \
+            runepkg_truematter.c runepkg_darkmatter.c runepkg_exomatter.c runepkg_fluxmatter.c \
+            runepkg_rawmatter.c runepkg_submatter.c runepkg_oddmatter.c runepkg_neomatter.c \
+            runepkg_voidmatter.c runepkg_mirrormatter.c runepkg_spinmatter.c runepkg_nullmatter.c \
+            runepkg_redmatter.c runepkg_protomatter.c runepkg_graymatter.c runepkg_digest.c
 
 ifeq ($(WITH_CPP),1)
   override CFLAGS   += -DENABLE_CPP_FFI
@@ -137,14 +141,23 @@ RUNAS_OBJS = runas.o runepkg_multiarch.o runepkg_building.o runepkg_network.o \
              runepkg_security.o runepkg_utility.o runepkg_resolver.o runepkg_guard.o \
              runepkg_util.o runepkg_config.o runepkg_hash.o runepkg_storage.o \
              runepkg_defensive.o runepkg_pack.o runepkg_handle.o runepkg_completion.o \
-             runepkg_install.o runepkg_md5sums.o runepkg_crypto.o runepkg_host.o \
-             runepkg_state.o runepkg_psychic.o runepkg_antimatter.o
+             runepkg_install.o  runepkg_crypto.o runepkg_host.o \
+             runepkg_state.o runepkg_psychic.o runepkg_antimatter.o \
+             runepkg_truematter.o runepkg_darkmatter.o runepkg_exomatter.o runepkg_fluxmatter.o \
+             runepkg_rawmatter.o runepkg_submatter.o runepkg_oddmatter.o runepkg_neomatter.o \
+             runepkg_voidmatter.o runepkg_mirrormatter.o runepkg_spinmatter.o runepkg_nullmatter.o \
+             runepkg_redmatter.o runepkg_protomatter.o runepkg_graymatter.o runepkg_digest.o
 
 HEADERS = runepkg_config.h runepkg_handle.h runepkg_util.h runepkg_pack.h \
-          runepkg_hash.h runepkg_storage.h runepkg_defensive.h runepkg_md5sums.h \
+          runepkg_hash.h runepkg_storage.h runepkg_defensive.h  \
           runepkg_crypto.h runepkg_cpp_ffi.h runepkg_host.h runepkg_state.h \
           runepkg_security.hpp runepkg_utility.hpp runepkg_guard.hpp runepkg_runas.hpp \
-          runepkg_multiarch.hpp runepkg_building.hpp runepkg_psychic.h runepkg_antimatter.h
+          runepkg_multiarch.hpp runepkg_building.hpp runepkg_psychic.h runepkg_antimatter.h \
+          runepkg_truematter.h runepkg_darkmatter.h runepkg_exomatter.h runepkg_fluxmatter.h \
+          runepkg_rawmatter.h runepkg_submatter.h runepkg_oddmatter.h runepkg_neomatter.h \
+          runepkg_voidmatter.h runepkg_mirrormatter.h runepkg_spinmatter.h runepkg_nullmatter.h \
+          runepkg_redmatter.h runepkg_protomatter.h runepkg_graymatter.h runepkg_digest.h \
+          runepkg_matter.h runepkg_archive_contracts.h
 
 # Export canonical source & build metadata so forge-musl-all.sh matches `make all`
 export RUNEPKG_TARGET=$(TARGET)
