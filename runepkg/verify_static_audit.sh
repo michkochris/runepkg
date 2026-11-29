@@ -16,7 +16,11 @@ echo -e "${BOLD}${CYAN}  runepkg: Zero-Dependency & Debian Compatibility Audit  
 echo -e "${BOLD}${CYAN}========================================================${RESET}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RUNEPKG_BIN="$SCRIPT_DIR/runepkg"
+if [ -f "$SCRIPT_DIR/runepkg" ]; then
+    RUNEPKG_BIN="$SCRIPT_DIR/runepkg"
+else
+    RUNEPKG_BIN="/usr/bin/runepkg"
+fi
 
 # 1. Binary Header Audit
 echo -e "\n${BOLD}${YELLOW}[1/4] Inspecting ELF Program Headers & Dependencies...${RESET}"
@@ -60,7 +64,7 @@ echo "Documentation line 1" > "$STAGING_DIR/data/usr/share/doc/testpkg/copyright
 
 # 3. Test In-Process Package Building (-b) under PATH=/nonexistent
 echo -e "\n${BOLD}${YELLOW}[2/4] Testing Native In-Process .deb Building (-b) under PATH=/nonexistent...${RESET}"
-LC_ALL=C TZ=UTC env -i PATH=/nonexistent "$RUNEPKG_BIN" -b "$STAGING_DIR" "$OUT_DEB"
+LC_ALL=C TZ=UTC env -i HOME=/root PATH=/nonexistent "$RUNEPKG_BIN" -b "$STAGING_DIR" "$OUT_DEB"
 
 if [ -f "$OUT_DEB" ]; then
     echo -e "  ${GREEN}✅ Native .deb build successful: $OUT_DEB ($(wc -c < "$OUT_DEB") bytes)${RESET}"
@@ -85,7 +89,7 @@ fi
 
 # 5. Test In-Process Extraction (-u) & Checksum Round-Trip under PATH=/nonexistent
 echo -e "\n${BOLD}${YELLOW}[4/4] Testing Native In-Process Unpack (-u) & Checksum Round-Trip under PATH=/nonexistent...${RESET}"
-LC_ALL=C TZ=UTC env -i PATH=/nonexistent "$RUNEPKG_BIN" -u "$OUT_DEB" "$EXTRACT_DIR"
+LC_ALL=C TZ=UTC env -i HOME=/root PATH=/nonexistent "$RUNEPKG_BIN" -u "$OUT_DEB" "$EXTRACT_DIR"
 
 UNPACKED_BIN="$EXTRACT_DIR/data/usr/bin/test_bin"
 if [ -f "$UNPACKED_BIN" ]; then
@@ -100,6 +104,20 @@ if [ -f "$UNPACKED_BIN" ]; then
 else
     echo -e "  ${RED}❌ Unpacked payload file missing at $UNPACKED_BIN${RESET}"
     exit 1
+fi
+
+# 6. Kernel Syscall Audit (strace execve count)
+if command -v strace >/dev/null 2>&1; then
+    echo -e "\n${BOLD}${YELLOW}[5/5] Kernel-level Syscall Audit (strace execve count)...${RESET}"
+    for cmd_args in "-b $STAGING_DIR $OUT_DEB" "-u $OUT_DEB $EXTRACT_DIR" "sha256sum $OUT_DEB" "ar t $OUT_DEB"; do
+        COUNT=$(strace -f -e trace=execve env -i HOME=/root PATH=/nonexistent "$RUNEPKG_BIN" $cmd_args 2>&1 >/dev/null | grep -c '^execve(' || true)
+        if [ "$COUNT" -le 2 ]; then
+            echo -e "  ${GREEN}✅ Kernel execve count for 'runepkg $cmd_args': $COUNT (Expected <=2: env + runepkg, 0 child processes)${RESET}"
+        else
+            echo -e "  ${RED}❌ Unexpected child execve calls found! Count: $COUNT${RESET}"
+            exit 1
+        fi
+    done
 fi
 
 # Clean up temporary test files
