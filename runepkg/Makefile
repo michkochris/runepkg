@@ -260,11 +260,14 @@ install-runas:
 clean:
 	@echo "$(YELLOW)Cleaning up build artifacts and unearthed runes...$(RESET)"
 	$(Q)rm -f $(OBJS) $(RUNAS_OBJS) *.o *.d $(TARGET) $(RUNAS_TARGET) *.deb .config_with_cpp .config_with_cpp.tmp
+	$(Q)if [ -f arch-utils/Makefile.archutils ]; then $(MAKE) -C arch-utils -f Makefile.archutils clean >/dev/null 2>&1 || true; fi
+	$(Q)rm -f arch-utils/*.o arch-utils/*.pic.o arch-utils/*.d arch-utils/*.a arch-utils/*.so arch-utils/arch-utils
+	$(Q)rm -f arch_utils_test_result.txt runepkg_arch_utils_result.txt
 	@echo "$(GREEN)🧹 Clean complete. The forge is reset.$(RESET)"
 
 clean-extended:
 	@echo "$(YELLOW)Purging extended workspace artifacts (vrunepkg_dir, etc.)...$(RESET)"
-	$(Q)rm -rf debs sources temp_install staging* vrunepkg_dir
+	$(Q)rm -rf debs sources temp_install staging* vrunepkg_dir /tmp/archutils_stage* /tmp/runepkg_*
 
 clean-forge:
 	@echo "$(RED)Dismantling the Grand Forge (forge_musl)...$(RESET)"
