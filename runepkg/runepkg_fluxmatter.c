@@ -435,3 +435,200 @@ runepkg_matter_status_t runepkg_fluxmatter_decompress_stream(
     runepkg_rawmatter_close(&dec_stream);
     return st;
 }
+
+/* --- Compression Implementations --- */
+
+#ifdef RUNEPKG_HAVE_ZLIB
+static runepkg_matter_status_t compress_gzip(runepkg_stream_t *in, runepkg_stream_t *out) {
+    z_stream zs;
+    unsigned char in_buf[16384];
+    unsigned char out_buf[16384];
+    size_t got = 0;
+    runepkg_matter_status_t st;
+    int flush;
+
+    memset(&zs, 0, sizeof(zs));
+    if (deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 16 + MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
+        return RUNEPKG_MATTER_ERR_FORMAT;
+    }
+
+    do {
+        st = runepkg_rawmatter_read(in, in_buf, sizeof(in_buf), &got);
+        if (st != RUNEPKG_MATTER_OK) {
+            deflateEnd(&zs);
+            return st;
+        }
+        flush = (got == 0) ? Z_FINISH : Z_NO_FLUSH;
+        zs.next_in = in_buf;
+        zs.avail_in = (uInt)got;
+
+        do {
+            size_t written = 0;
+            zs.next_out = out_buf;
+            zs.avail_out = sizeof(out_buf);
+
+            if (deflate(&zs, flush) == Z_STREAM_ERROR) {
+                deflateEnd(&zs);
+                return RUNEPKG_MATTER_ERR_CORRUPT;
+            }
+
+            written = sizeof(out_buf) - zs.avail_out;
+            if (written > 0) {
+                st = runepkg_rawmatter_write_all(out, out_buf, written);
+                if (st != RUNEPKG_MATTER_OK) {
+                    deflateEnd(&zs);
+                    return st;
+                }
+            }
+        } while (zs.avail_out == 0);
+
+    } while (flush != Z_FINISH);
+
+    deflateEnd(&zs);
+    return RUNEPKG_MATTER_OK;
+}
+#endif
+
+#ifdef RUNEPKG_HAVE_LZMA
+static runepkg_matter_status_t compress_xz(runepkg_stream_t *in, runepkg_stream_t *out) {
+    lzma_stream ls = LZMA_STREAM_INIT;
+    unsigned char in_buf[16384];
+    unsigned char out_buf[16384];
+    size_t got = 0;
+    runepkg_matter_status_t st;
+    lzma_action action;
+
+    if (lzma_easy_encoder(&ls, 6, LZMA_CHECK_CRC64) != LZMA_OK) {
+        return RUNEPKG_MATTER_ERR_FORMAT;
+    }
+
+    do {
+        st = runepkg_rawmatter_read(in, in_buf, sizeof(in_buf), &got);
+        if (st != RUNEPKG_MATTER_OK) {
+            lzma_end(&ls);
+            return st;
+        }
+        action = (got == 0) ? LZMA_FINISH : LZMA_RUN;
+        ls.next_in = in_buf;
+        ls.avail_in = got;
+
+        do {
+            lzma_ret lrc;
+            size_t written;
+            ls.next_out = out_buf;
+            ls.avail_out = sizeof(out_buf);
+
+            lrc = lzma_code(&ls, action);
+            if (lrc != LZMA_OK && lrc != LZMA_STREAM_END) {
+                lzma_end(&ls);
+                return RUNEPKG_MATTER_ERR_CORRUPT;
+            }
+
+            written = sizeof(out_buf) - ls.avail_out;
+            if (written > 0) {
+                st = runepkg_rawmatter_write_all(out, out_buf, written);
+                if (st != RUNEPKG_MATTER_OK) {
+                    lzma_end(&ls);
+                    return st;
+                }
+            }
+        } while (ls.avail_out == 0);
+
+    } while (action != LZMA_FINISH);
+
+    lzma_end(&ls);
+    return RUNEPKG_MATTER_OK;
+}
+#endif
+
+#ifdef RUNEPKG_HAVE_ZSTD
+static runepkg_matter_status_t compress_zstd(runepkg_stream_t *in, runepkg_stream_t *out) {
+    ZSTD_CCtx *cctx = ZSTD_createCCtx();
+    unsigned char in_buf[16384];
+    unsigned char out_buf[16384];
+    size_t got = 0;
+    runepkg_matter_status_t st;
+    ZSTD_EndDirective mode;
+
+    if (!cctx) return RUNEPKG_MATTER_ERR_NOMEM;
+
+    do {
+        st = runepkg_rawmatter_read(in, in_buf, sizeof(in_buf), &got);
+        if (st != RUNEPKG_MATTER_OK) {
+            ZSTD_freeCCtx(cctx);
+            return st;
+        }
+        mode = (got == 0) ? ZSTD_e_end : ZSTD_e_continue;
+
+        {
+            ZSTD_inBuffer input;
+            int finished = 0;
+            input.src = in_buf;
+            input.size = got;
+            input.pos = 0;
+
+            while (!finished) {
+                ZSTD_outBuffer output;
+                size_t remaining;
+                output.dst = out_buf;
+                output.size = sizeof(out_buf);
+                output.pos = 0;
+
+                remaining = ZSTD_compressStream2(cctx, &output, &input, mode);
+                if (ZSTD_isError(remaining)) {
+                    ZSTD_freeCCtx(cctx);
+                    return RUNEPKG_MATTER_ERR_CORRUPT;
+                }
+                if (output.pos > 0) {
+                    st = runepkg_rawmatter_write_all(out, out_buf, output.pos);
+                    if (st != RUNEPKG_MATTER_OK) {
+                        ZSTD_freeCCtx(cctx);
+                        return st;
+                    }
+                }
+                if (mode == ZSTD_e_continue) {
+                    finished = (input.pos == input.size);
+                } else {
+                    finished = (remaining == 0);
+                }
+            }
+        }
+    } while (mode != ZSTD_e_end);
+
+    ZSTD_freeCCtx(cctx);
+    return RUNEPKG_MATTER_OK;
+}
+#endif
+
+runepkg_matter_status_t runepkg_fluxmatter_compress_stream(
+    runepkg_stream_t *in_stream,
+    runepkg_stream_t *out_stream,
+    runepkg_format_t  fmt
+) {
+    if (!in_stream || !out_stream) return RUNEPKG_MATTER_ERR_INVAL;
+
+    if (fmt == RUNEPKG_FMT_RAW) {
+        return runepkg_rawmatter_copy_stream(in_stream, out_stream, 0, NULL);
+    }
+
+#ifdef RUNEPKG_HAVE_ZLIB
+    if (fmt == RUNEPKG_FMT_GZIP) {
+        return compress_gzip(in_stream, out_stream);
+    }
+#endif
+
+#ifdef RUNEPKG_HAVE_LZMA
+    if (fmt == RUNEPKG_FMT_XZ) {
+        return compress_xz(in_stream, out_stream);
+    }
+#endif
+
+#ifdef RUNEPKG_HAVE_ZSTD
+    if (fmt == RUNEPKG_FMT_ZSTD) {
+        return compress_zstd(in_stream, out_stream);
+    }
+#endif
+
+    /* Fallback to RAW uncompressed stream if codec macro is missing */
+    return runepkg_rawmatter_copy_stream(in_stream, out_stream, 0, NULL);
+}

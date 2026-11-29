@@ -19,6 +19,10 @@
 #include "runepkg_defensive.h"
 #include "runepkg_cpp_ffi.h"
 #include "runepkg_exomatter.h"
+#include "runepkg_darkmatter.h"
+#include "runepkg_fluxmatter.h"
+#include "runepkg_submatter.h"
+#include "runepkg_rawmatter.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1433,6 +1437,61 @@ int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_
     return 0;
 }
 
+static runepkg_matter_status_t create_tar_compressed(
+    const char       *src_dir,
+    const char       *out_archive_path,
+    runepkg_format_t  fmt
+) {
+    char tmp_tar_path[PATH_MAX];
+    int tar_fd;
+    int out_fd;
+    runepkg_stream_t tar_out_s;
+    runepkg_raw_fd_ctx_t tar_out_ctx;
+    runepkg_stream_t tar_in_s;
+    runepkg_raw_fd_ctx_t tar_in_ctx;
+    runepkg_stream_t comp_out_s;
+    runepkg_raw_fd_ctx_t comp_out_ctx;
+    runepkg_matter_status_t status;
+
+    snprintf(tmp_tar_path, sizeof(tmp_tar_path), "%s.tmp.tar", out_archive_path);
+
+    tar_fd = open(tmp_tar_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (tar_fd < 0) return runepkg_matter_errno_to_status(errno);
+
+    runepkg_rawmatter_init_fd_stream(&tar_out_s, &tar_out_ctx, tar_fd, 1, 0);
+    status = runepkg_submatter_create_tar(src_dir, &tar_out_s, NULL);
+    runepkg_rawmatter_close(&tar_out_s);
+
+    if (status != RUNEPKG_MATTER_OK) {
+        unlink(tmp_tar_path);
+        return status;
+    }
+
+    tar_fd = open(tmp_tar_path, O_RDONLY);
+    if (tar_fd < 0) {
+        unlink(tmp_tar_path);
+        return runepkg_matter_errno_to_status(errno);
+    }
+
+    out_fd = open(out_archive_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out_fd < 0) {
+        close(tar_fd);
+        unlink(tmp_tar_path);
+        return runepkg_matter_errno_to_status(errno);
+    }
+
+    runepkg_rawmatter_init_fd_stream(&tar_in_s, &tar_in_ctx, tar_fd, 1, 0);
+    runepkg_rawmatter_init_fd_stream(&comp_out_s, &comp_out_ctx, out_fd, 1, 0);
+
+    status = runepkg_fluxmatter_compress_stream(&tar_in_s, &comp_out_s, fmt);
+
+    runepkg_rawmatter_close(&tar_in_s);
+    runepkg_rawmatter_close(&comp_out_s);
+    unlink(tmp_tar_path);
+
+    return status;
+}
+
 int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     char *abs_source;
     char *control_dir;
@@ -1443,6 +1502,10 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     char *control_tar;
     char *data_tar;
     char *abs_output;
+    const char *member_paths[3];
+    runepkg_matter_status_t st;
+    runepkg_format_t control_fmt = RUNEPKG_FMT_GZIP;
+    runepkg_format_t data_fmt = RUNEPKG_FMT_XZ;
 
     if (!source_dir || !output_deb) {
         runepkg_util_error("create_deb: NULL source_dir or output_deb.\n");
@@ -1493,85 +1556,54 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     fprintf(f, "2.0\n");
     fclose(f);
 
-    /* 2. Create control.tar.gz */
-    control_tar = runepkg_util_concat_path(abs_source, "control.tar.gz");
-    if (chdir(control_dir) != 0) {
-        perror("chdir control");
+    /* Fallback to RAW if requested compression codec is not compiled in */
+    if (!runepkg_fluxmatter_has_codec(RUNEPKG_FMT_GZIP)) control_fmt = RUNEPKG_FMT_RAW;
+    if (!runepkg_fluxmatter_has_codec(RUNEPKG_FMT_XZ)) {
+        data_fmt = runepkg_fluxmatter_has_codec(RUNEPKG_FMT_GZIP) ? RUNEPKG_FMT_GZIP : RUNEPKG_FMT_RAW;
+    }
+
+    /* 2. Create control.tar.gz (or control.tar) */
+    control_tar = runepkg_util_concat_path(abs_source,
+        (control_fmt == RUNEPKG_FMT_GZIP) ? "control.tar.gz" : "control.tar");
+
+    st = create_tar_compressed(control_dir, control_tar, control_fmt);
+    if (st != RUNEPKG_MATTER_OK) {
+        runepkg_util_error("Failed to create %s: %s\n", control_tar, runepkg_matter_strerror(st));
         free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(abs_source);
         return -1;
     }
-    {
-        char *argv_control[7];
-        argv_control[0] = (char*)"tar";
-        argv_control[1] = (char*)"--force-local";
-        argv_control[2] = (char*)"-czf";
-        argv_control[3] = control_tar;
-        argv_control[4] = (char*)".";
-        argv_control[5] = NULL;
 
-        if (runepkg_util_execute_command("/usr/bin/tar", argv_control) != 0) {
-            runepkg_util_error("Failed to create control.tar.gz\n");
-            if (chdir(cwd) != 0) perror("chdir rollback failed");
-            free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(abs_source);
-            return -1;
-        }
-    }
+    /* 3. Create data.tar.xz (or data.tar.gz / data.tar) */
+    data_tar = runepkg_util_concat_path(abs_source,
+        (data_fmt == RUNEPKG_FMT_XZ) ? "data.tar.xz" :
+        (data_fmt == RUNEPKG_FMT_GZIP) ? "data.tar.gz" : "data.tar");
 
-    /* 3. Create data.tar.xz */
-    data_tar = runepkg_util_concat_path(abs_source, "data.tar.xz");
-    if (chdir(data_dir) != 0) {
-        perror("chdir data");
-        if (chdir(cwd) != 0) perror("chdir rollback failed");
+    st = create_tar_compressed(data_dir, data_tar, data_fmt);
+    if (st != RUNEPKG_MATTER_OK) {
+        runepkg_util_error("Failed to create %s: %s\n", data_tar, runepkg_matter_strerror(st));
         free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_source);
         return -1;
     }
-    {
-        char *argv_data[7];
-        argv_data[0] = (char*)"tar";
-        argv_data[1] = (char*)"--force-local";
-        argv_data[2] = (char*)"-cJf";
-        argv_data[3] = data_tar;
-        argv_data[4] = (char*)".";
-        argv_data[5] = NULL;
 
-        if (runepkg_util_execute_command("/usr/bin/tar", argv_data) != 0) {
-            runepkg_util_error("Failed to create data.tar.xz\n");
-            if (chdir(cwd) != 0) perror("chdir rollback failed");
-            free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_source);
-            return -1;
-        }
-    }
+    /* 4. Assemble output.deb via native C89 ar container writer */
+    abs_output = (output_deb[0] == '/') ? strdup(output_deb) : runepkg_util_concat_path(cwd, output_deb);
 
-    /* 4. Assemble with ar */
-    if (chdir(abs_source) != 0) {
-        perror("chdir abs_source");
-        if (chdir(cwd) != 0) perror("chdir rollback failed");
-        free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_source);
+    member_paths[0] = deb_bin_path;
+    member_paths[1] = control_tar;
+    member_paths[2] = data_tar;
+
+    st = runepkg_darkmatter_create_ar(abs_output, member_paths, 3);
+    if (st != RUNEPKG_MATTER_OK) {
+        runepkg_util_error("Failed to assemble %s: %s\n", abs_output, runepkg_matter_strerror(st));
+        free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_output); free(abs_source);
         return -1;
     }
-    /* Use absolute path for output if it doesn't start with / */
-    abs_output = output_deb[0] == '/' ? strdup(output_deb) : runepkg_util_concat_path(cwd, output_deb);
 
-    {
-        char *argv_ar[8];
-        argv_ar[0] = (char*)"ar";
-        argv_ar[1] = (char*)"-rc";
-        argv_ar[2] = abs_output;
-        argv_ar[3] = (char*)"debian-binary";
-        argv_ar[4] = (char*)"control.tar.gz";
-        argv_ar[5] = (char*)"data.tar.xz";
-        argv_ar[6] = NULL;
+    unlink(deb_bin_path);
+    unlink(control_tar);
+    unlink(data_tar);
 
-        if (runepkg_util_execute_command("/usr/bin/ar", argv_ar) != 0) {
-            runepkg_util_error("Failed to assemble .deb with ar\n");
-            if (chdir(cwd) != 0) perror("chdir rollback failed");
-            free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_output); free(abs_source);
-            return -1;
-        }
-    }
-
-    if (chdir(cwd) != 0) perror("chdir rollback failed");
-    runepkg_util_log_verbose(".deb package built successfully: %s\n", abs_output);
+    runepkg_util_log_verbose(".deb package built successfully via native C89 matter: %s\n", abs_output);
 
     {
         TransactionContext *ctx = runepkg_get_current_tx();
@@ -1579,11 +1611,6 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
             runepkg_journal_record_create(ctx, abs_output);
         }
     }
-
-    /* Clean up intermediate tarballs and binary descriptor from source directory */
-    if (deb_bin_path) unlink(deb_bin_path);
-    if (control_tar) unlink(control_tar);
-    if (data_tar) unlink(data_tar);
 
     free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_output); free(abs_source);
     return 0;

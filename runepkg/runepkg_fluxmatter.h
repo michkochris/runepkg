@@ -43,6 +43,18 @@ runepkg_matter_status_t runepkg_fluxmatter_decompress_stream(
     uint64_t          max_out_bytes
 );
 
+/*
+ * Compresses an entire input stream to an output stream using the specified
+ * codec (used by package build and tar compression routines).
+ * If the codec is not compiled in or RUNEPKG_FMT_RAW is requested, passes
+ * stream data directly uncompressed.
+ */
+runepkg_matter_status_t runepkg_fluxmatter_compress_stream(
+    runepkg_stream_t *in_stream,
+    runepkg_stream_t *out_stream,
+    runepkg_format_t  fmt
+);
+
 #ifdef __cplusplus
 }
 #endif

@@ -43,6 +43,16 @@ runepkg_matter_status_t runepkg_darkmatter_extract_file(
     uint64_t    max_total_bytes
 );
 
+/*
+ * Assembles member_paths into a Debian-compliant ar archive at out_ar_path.
+ * Emits "!<arch>\n", 60-byte headers for each member, and odd-length '\n' pads.
+ */
+runepkg_matter_status_t runepkg_darkmatter_create_ar(
+    const char *out_ar_path,
+    const char *member_paths[],
+    int         member_count
+);
+
 #ifdef __cplusplus
 }
 #endif

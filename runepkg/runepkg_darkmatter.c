@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 #include "runepkg_darkmatter.h"
 #include "runepkg_neomatter.h"
@@ -344,4 +345,113 @@ runepkg_matter_status_t runepkg_darkmatter_extract_file(
     st = runepkg_darkmatter_iterate(&in_s, ar_extract_member_cb, &ectx);
     runepkg_rawmatter_close(&in_s);
     return st;
+}
+
+/* ============================================================================
+ * Debian ar Creator Implementation
+ * ========================================================================== */
+
+#include <libgen.h>
+
+runepkg_matter_status_t runepkg_darkmatter_create_ar(
+    const char *out_ar_path,
+    const char *member_paths[],
+    int         member_count
+) {
+    int out_fd;
+    runepkg_stream_t out_s;
+    runepkg_raw_fd_ctx_t out_ctx;
+    runepkg_matter_status_t status;
+    int i;
+
+    if (!out_ar_path || !member_paths || member_count <= 0) {
+        return RUNEPKG_MATTER_ERR_INVAL;
+    }
+
+    out_fd = open(out_ar_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out_fd < 0) return runepkg_matter_errno_to_status(errno);
+
+    runepkg_rawmatter_init_fd_stream(&out_s, &out_ctx, out_fd, 1, 0);
+
+    status = runepkg_rawmatter_write_all(&out_s, AR_GLOBAL_MAGIC, AR_GLOBAL_MAGIC_LEN);
+    if (status != RUNEPKG_MATTER_OK) {
+        runepkg_rawmatter_close(&out_s);
+        return status;
+    }
+
+    for (i = 0; i < member_count; i++) {
+        const char *mpath = member_paths[i];
+        char *mname;
+        char path_copy[PATH_MAX];
+        struct stat st;
+        char hdr[64];
+        int in_fd;
+        unsigned char buf[16384];
+        uint64_t remaining;
+
+        if (!mpath || lstat(mpath, &st) != 0 || !S_ISREG(st.st_mode)) {
+            runepkg_rawmatter_close(&out_s);
+            return RUNEPKG_MATTER_ERR_IO;
+        }
+
+        strncpy(path_copy, mpath, sizeof(path_copy) - 1);
+        path_copy[sizeof(path_copy) - 1] = '\0';
+        mname = basename(path_copy);
+
+        memset(hdr, ' ', sizeof(hdr));
+        snprintf(hdr, sizeof(hdr),
+                 "%-16s%-12ld%-6u%-6u%-8o%-10lu`\n",
+                 mname,
+                 (long)st.st_mtime,
+                 0,
+                 0,
+                 (unsigned int)(st.st_mode & 07777),
+                 (unsigned long)st.st_size);
+
+        hdr[58] = '`';
+        hdr[59] = '\n';
+
+        status = runepkg_rawmatter_write_all(&out_s, hdr, 60);
+        if (status != RUNEPKG_MATTER_OK) {
+            runepkg_rawmatter_close(&out_s);
+            return status;
+        }
+
+        in_fd = open(mpath, O_RDONLY);
+        if (in_fd < 0) {
+            runepkg_rawmatter_close(&out_s);
+            return RUNEPKG_MATTER_ERR_IO;
+        }
+
+        remaining = (uint64_t)st.st_size;
+        while (remaining > 0) {
+            size_t want = (remaining > sizeof(buf)) ? sizeof(buf) : (size_t)remaining;
+            ssize_t got = read(in_fd, buf, want);
+            if (got <= 0) {
+                close(in_fd);
+                runepkg_rawmatter_close(&out_s);
+                return RUNEPKG_MATTER_ERR_IO;
+            }
+            status = runepkg_rawmatter_write_all(&out_s, buf, (size_t)got);
+            if (status != RUNEPKG_MATTER_OK) {
+                close(in_fd);
+                runepkg_rawmatter_close(&out_s);
+                return status;
+            }
+            remaining -= (size_t)got;
+        }
+        close(in_fd);
+
+        if (st.st_size & 1) {
+            unsigned char pad = '\n';
+            status = runepkg_rawmatter_write_all(&out_s, &pad, 1);
+            if (status != RUNEPKG_MATTER_OK) {
+                runepkg_rawmatter_close(&out_s);
+                return status;
+            }
+        }
+    }
+
+    runepkg_rawmatter_close(&out_s);
+    return RUNEPKG_MATTER_OK;
 }

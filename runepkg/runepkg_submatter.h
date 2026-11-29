@@ -32,6 +32,16 @@ runepkg_matter_status_t runepkg_submatter_extract_to_dir(
     int                       preserve_owners
 );
 
+/*
+ * Streaming tar writer: walks src_dir recursively and writes a deterministic
+ * USTAR archive to out_stream. Normalizes UIDs/GIDs to 0:0 by default.
+ */
+runepkg_matter_status_t runepkg_submatter_create_tar(
+    const char               *src_dir,
+    runepkg_stream_t         *out_stream,
+    const runepkg_tar_opts_t *opts
+);
+
 #ifdef __cplusplus
 }
 #endif
