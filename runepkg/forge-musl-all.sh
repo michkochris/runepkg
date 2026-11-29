@@ -23,6 +23,8 @@ LOG_FILE="$FORGE_DIR/forge.log"
 
 # Versions
 ZLIB_VER="1.3.1"
+XZ_VER="5.6.2"
+ZSTD_VER="1.5.6"
 CURL_VER="8.9.1"
 TOOLCHAIN_URL="https://musl.cc/x86_64-linux-musl-cross.tgz"
 
@@ -88,6 +90,41 @@ if [ ! -f "$DEPS_DIR/lib/libz.a" ]; then
     echo -e "${GREEN}Done.${RESET}"
 fi
 
+# 2b. Forge liblzma (xz)
+if [ ! -f "$DEPS_DIR/lib/liblzma.a" ]; then
+    fetch_rune "https://github.com/tukaani-project/xz/releases/download/v$XZ_VER/xz-$XZ_VER.tar.gz" "$FORGE_DIR/xz.tgz" "xz v$XZ_VER source"
+    printf "  ${BLUE}[forge]${RESET}   Building static liblzma (musl)... "
+    (
+        set -e
+        set -o pipefail
+        rm -rf "$BUILD_DIR/xz-$XZ_VER"
+        cd "$BUILD_DIR"
+        tar xzf "$FORGE_DIR/xz.tgz"
+        cd "xz-$XZ_VER"
+        ./configure --host=x86_64-linux-musl --prefix="$DEPS_DIR" --enable-static --disable-shared --disable-nls
+        make -j"$NPROC" install
+    ) >> "$LOG_FILE" 2>&1 || { echo -e "${RED}Failed!${RESET}"; echo "Check $LOG_FILE for details."; exit 1; }
+    rm -f "$FORGE_DIR/xz.tgz"
+    echo -e "${GREEN}Done.${RESET}"
+fi
+
+# 2c. Forge libzstd
+if [ ! -f "$DEPS_DIR/lib/libzstd.a" ]; then
+    fetch_rune "https://github.com/facebook/zstd/releases/download/v$ZSTD_VER/zstd-$ZSTD_VER.tar.gz" "$FORGE_DIR/zstd.tgz" "zstd v$ZSTD_VER source"
+    printf "  ${BLUE}[forge]${RESET}   Building static libzstd (musl)... "
+    (
+        set -e
+        set -o pipefail
+        rm -rf "$BUILD_DIR/zstd-$ZSTD_VER"
+        cd "$BUILD_DIR"
+        tar xzf "$FORGE_DIR/zstd.tgz"
+        cd "zstd-$ZSTD_VER"
+        make -j"$NPROC" prefix="$DEPS_DIR" install-static install-includes
+    ) >> "$LOG_FILE" 2>&1 || { echo -e "${RED}Failed!${RESET}"; echo "Check $LOG_FILE for details."; exit 1; }
+    rm -f "$FORGE_DIR/zstd.tgz"
+    echo -e "${GREEN}Done.${RESET}"
+fi
+
 # 3. Forge libcurl
 if [ ! -f "$DEPS_DIR/lib/libcurl.a" ]; then
     fetch_rune "https://curl.se/download/curl-$CURL_VER.tar.gz" "$FORGE_DIR/curl.tgz" "libcurl v$CURL_VER source"
@@ -122,10 +159,10 @@ MUSL_LDFLAGS="-L$DEPS_DIR/lib -static -Wl,-z,relro,-z,now -Wl,-z,noexecstack"
 
 if make MUSL=1 WITH_CPP=1 V="${V:-0}" \
      CC="$CC" CXX="$CXX" \
-     CFLAGS="-I$DEPS_DIR/include -DENABLE_CPP_FFI" \
-     CXXFLAGS="-I$DEPS_DIR/include -DENABLE_CPP_FFI" \
+     CFLAGS="-I$DEPS_DIR/include -DENABLE_CPP_FFI -DRUNEPKG_HAVE_ZLIB -DRUNEPKG_HAVE_LZMA -DRUNEPKG_HAVE_ZSTD" \
+     CXXFLAGS="-I$DEPS_DIR/include -DENABLE_CPP_FFI -DRUNEPKG_HAVE_ZLIB -DRUNEPKG_HAVE_LZMA -DRUNEPKG_HAVE_ZSTD" \
      LDFLAGS="$MUSL_LDFLAGS" \
-     LIBS="-lcurl -lz" \
+     LIBS="-lcurl -lz -llzma -lzstd" \
      build; then
     echo -e "${BOLD}${GREEN}--------------------------------------------------------${RESET}"
     echo -e "${BOLD}${GREEN}✅ The Grand Ritual is Complete.${RESET}"

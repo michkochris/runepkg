@@ -84,7 +84,25 @@ CC_AVAILABLE       := $(shell command -v $(CC) >/dev/null 2>&1 && echo 1 || echo
 CXX_AVAILABLE      := $(shell command -v $(CXX) >/dev/null 2>&1 && echo 1 || echo 0)
 LIBCURL_AVAILABLE  := $(shell pkg-config --exists libcurl 2>/dev/null && echo 1 || (curl-config --version >/dev/null 2>&1 && echo 1 || echo 0))
 ZLIB_AVAILABLE     := $(shell pkg-config --exists zlib 2>/dev/null && echo 1 || (echo "int main(){}" | $(CC) -x c - -lz -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0))
+LZMA_AVAILABLE     := $(shell pkg-config --exists liblzma 2>/dev/null && echo 1 || (echo "int main(){}" | $(CC) -x c - -llzma -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0))
+ZSTD_AVAILABLE     := $(shell pkg-config --exists libzstd 2>/dev/null && echo 1 || (echo "int main(){}" | $(CC) -x c - -lzstd -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0))
 CPP_WRAPPER_EXISTS := $(if $(wildcard runepkg_network.cpp),1,0)
+
+ifeq ($(ZLIB_AVAILABLE),1)
+  override CFLAGS   += -DRUNEPKG_HAVE_ZLIB
+  override CXXFLAGS += -DRUNEPKG_HAVE_ZLIB
+  LIBS              += -lz
+endif
+ifeq ($(LZMA_AVAILABLE),1)
+  override CFLAGS   += -DRUNEPKG_HAVE_LZMA
+  override CXXFLAGS += -DRUNEPKG_HAVE_LZMA
+  LIBS              += -llzma
+endif
+ifeq ($(ZSTD_AVAILABLE),1)
+  override CFLAGS   += -DRUNEPKG_HAVE_ZSTD
+  override CXXFLAGS += -DRUNEPKG_HAVE_ZSTD
+  LIBS              += -lzstd
+endif
 
 # Resolve 'auto' if still needed
 ifeq ($(WITH_CPP),auto)

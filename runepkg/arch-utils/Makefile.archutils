@@ -14,9 +14,13 @@ WITH_LZMA ?= 0
 WITH_ZSTD ?= 0
 PREFIX    ?= /opt/arch-utils
 
+SRC_DIR ?= ..
+
+vpath %.c $(SRC_DIR) .
+
 BASE_CFLAGS := -Wall -Wextra -Wpedantic -Werror -Wshadow -Wformat=2 -Wundef \
                -std=c89 -D_GNU_SOURCE -D_XOPEN_SOURCE=700 -g -O2 \
-               -D_FORTIFY_SOURCE=2 -fstack-protector-strong -I. -Iinclude
+               -D_FORTIFY_SOURCE=2 -fstack-protector-strong -I. -Iinclude -I$(SRC_DIR)
 
 ifeq ($(MUSL),1)
   CC := musl-gcc

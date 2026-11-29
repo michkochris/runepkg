@@ -1,0 +1,115 @@
+Final audit: not yet “zero-dependency, static runepkg” as a whole
+
+I reviewed master through the latest commit, 8d9a1fd — “zero depends patch 1...”, including its changes to .deb extraction, ELF dependency scanning, and the runas tool check.
+
+The commit closes important gaps from the previous audit. It does not establish that the normal runepkg and runas binaries are fully static, or that all their operations work without host utilities. I also did not have built artifacts or test-run results to inspect, so I cannot certify the actual binaries.
+
+What patch 1 materially improves
+
+.deb extraction: the main helper now calls the native runepkg_exomatter_extract_deb() implementation instead of the former /usr/bin/ar and /usr/bin/tar extraction sequence. See runepkg_util_extract_deb_complete().
+ELF dependency inspection: the old readelf/popen() approach was replaced by a C ELF parser.
+which check: runas now searches PATH itself instead of launching which.
+Command capture: the C++ helper replaced popen() with pipe() and fork()/execvp().
+These are real improvements. The archive, filesystem, digest, applet, and C API modules also represent substantial groundwork for arch-utils.
+
+Static linking: what can and cannot be claimed
+
+The repository includes a musl build script that attempts to build static zlib, libcurl, runepkg, and runas; it passes -static when linking. See forge-musl-all.sh.
+
+That is evidence of an intended static build, not proof of the result. A successful link with -static should remove shared-library requirements for the linked libraries; it does not mean the program needs no host facilities or runtime data. Networking can still depend on system configuration such as DNS settings and, if TLS is enabled, trusted certificates.
+
+There are also two concrete issues to resolve before claiming that this script produces a fully capable static build:
+
+The script configures libcurl with --without-ssl. That may result in a static libcurl without HTTPS/TLS support. Confirm the compiled libcurl’s enabled protocols and TLS backend, then test access to the actual HTTPS repositories runepkg uses.
+The native codec backends are optional. runepkg_fluxmatter.c only enables gzip, xz, and zstd support when their RUNEPKG_HAVE_* macros are defined. The top-level Makefile shown here does not define those macros for the normal build; the musl script also does not pass them. The .deb extractor is now native, but compressed control.tar.* and data.tar.* extraction still needs the required codecs built in and tested.
+So, “statically linkable” is supported; “the current recipe produces a complete, self-contained, fully functional static package manager” is not yet demonstrated.
+
+Remaining external-program and shell dependencies
+
+Static linkage and zero utility dependencies are different properties. Even if the executables have no shared-library dependencies, runepkg still deliberately launches programs for some operations.
+
+runepkg_util_execute_command*() uses fork() and execvp(). That is appropriate for orchestration, but the invoked program must exist at runtime.
+Building .deb files still invokes /usr/bin/tar and /usr/bin/ar in runepkg_util_create_deb().
+The C++ command-capture helper still executes sh -c; replacing popen() did not make that operation shell-free. See runepkg_utility.cpp.
+Source builds necessarily call tools such as make and autoreconf; build recipes and hooks can also execute shell commands. That is a reasonable extended build-toolchain mode, but it is not a no-host-utilities mode.
+Host integration can invoke /usr/bin/dpkg in some configurations. See runepkg_host.c.
+Therefore the defensible distinction is:
+
+Static ELF: possible target for the musl build.
+No external host utilities: plausible for a specifically scoped rescue/core path, but not for every runepkg feature.
+No external processes of any kind: not the design today, and not compatible with arbitrary source-build orchestration.
+arch-utils groundwork: strong foundation, integration still needs proof
+
+The new C89 utility modules, applet dispatcher, archive APIs, digest code, test sources, and separate build file are credible groundwork. But I found a likely layout/build-integration problem: Makefile.archutils names sources such as runepkg_truematter.c as if they were beside that Makefile, while the repository’s module files are under runepkg/. Its public headers also use relative includes that appear to expect the modules inside arch-utils. Unless there are copies not represented in the commit, this separate build needs path/layout correction before it can be considered verified.
+
+Also, the musl script’s -static applies to the main runepkg/runas link; it does not by itself prove the standalone arch-utils build works. Makefile.archutils must be built and tested separately.
+
+Extraction safety caveat
+
+The updated .deb call site initializes extraction options with zero values: it does not set max_total_bytes or sysroot before calling runepkg_exomatter_extract_deb(). That means the call site does not explicitly configure a decompression/extraction byte limit or provide the intended sysroot boundary to the archive path. Review and test those safeguards before relying on this path for untrusted packages—especially in the core build where the separate C++ resource-limit path may not apply.
+
+What would justify reassurance
+
+For each claimed artifact (runepkg, runas, and standalone arch-utils), build from a clean tree and verify the actual executable:
+
+sh
+
+
+
+file ./runepkg ./runas
+
+readelf -lW ./runepkg | grep INTERP
+
+readelf -d ./runepkg | grep NEEDED
+
+For a fully static ELF, expect no INTERP program header and no NEEDED shared libraries. Repeat for runas and arch-utils. ldd alone is not a reliable static-link audit.
+
+Then test the artifact in a minimal root filesystem with no /bin or /usr/bin utilities. Exercise native .deb extraction for each required compression format, repository HTTPS downloads and TLS validation, installation, and package creation. PATH=/nonexistent is useful, but by itself it will not catch absolute paths such as /usr/bin/tar.
+
+Bottom line
+
+The groundwork is substantial, and patch 1 correctly switches normal .deb extraction to the new native implementation. I cannot reassure you that the whole package manager is already complete-static or zero-dependency. The current evidence supports “static build is an explicit goal and there is a serious native rescue/archive foundation”; it does not yet support “every feature runs without host utilities.” The codec and TLS build configuration, archive safety options, remaining shell/process/tool paths, and an actual artifact audit are the key items to close.
+
+This is a source review of the latest visible commit, not a reproducible build or exhaustive binary audit. Code-search results can be incomplete; review the commit history and GitHub code search as well.
+
+That second audit caught four concrete bugs that will bite immediately on real Debian/Kali .debs if we don't patch them right now—especially #1 and #2:
+
+1. Wire Codec Flags into Makefile (Blocking Real .deb Extraction)
+Right now, because runepkg_util_extract_deb_complete() calls runepkg_exomatter_extract_deb() without -DRUNEPKG_HAVE_ZLIB / LZMA / ZSTD defined in Makefile, any .deb containing control.tar.gz, data.tar.xz, or data.tar.zst will fail with RUNEPKG_MATTER_ERR_UNSUPPORTED.
+
+Add codec detection to runepkg/runepkg/Makefile (right below ZLIB_AVAILABLE) so both the C89 core and C++ builds get native decompression:
+
+Makefile
+LZMA_AVAILABLE := $(shell pkg-config --exists liblzma 2>/dev/null && echo 1 || (echo "int main(){}" | $(CC) -x c - -llzma -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0))
+ZSTD_AVAILABLE := $(shell pkg-config --exists libzstd 2>/dev/null && echo 1 || (echo "int main(){}" | $(CC) -x c - -lzstd -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0))
+
+ifeq ($(ZLIB_AVAILABLE),1)
+  override CFLAGS += -DRUNEPKG_HAVE_ZLIB
+  LIBS            += -lz
+endif
+ifeq ($(LZMA_AVAILABLE),1)
+  override CFLAGS += -DRUNEPKG_HAVE_LZMA
+  LIBS            += -llzma
+endif
+ifeq ($(ZSTD_AVAILABLE),1)
+  override CFLAGS += -DRUNEPKG_HAVE_ZSTD
+  LIBS            += -lzstd
+endif
+2. Set sysroot and max_total_bytes in runepkg_util_extract_deb_complete()
+Don't leave eopts.sysroot or eopts.max_total_bytes zeroed at the runepkg_exomatter_extract_deb() call site—explicitly jail extraction to extract_dir and cap decompression bombs (e.g., 1 GiB):
+
+C
+memset(&eopts, 0, sizeof(eopts));
+eopts.sysroot         = extract_dir;
+eopts.control_out_dir = control_dir;
+eopts.data_out_dir    = data_dir;
+eopts.max_total_bytes = (uint64_t)1024U * 1024U * 1024U; /* 1 GiB bomb guard */
+3. Fix forge-musl-all.sh (Static Codecs + TLS)
+Stage static liblzma.a (xz) and libzstd.a (zstd) alongside zlib in forge_musl/deps and pass -DRUNEPKG_HAVE_ZLIB -DRUNEPKG_HAVE_LZMA -DRUNEPKG_HAVE_ZSTD + -lz -llzma -lzstd.
+
+Replace --without-ssl in the static libcurl configure step with a static TLS backend (--with-openssl=$(DEPS_DIR) or --with-mbedtls=$(DEPS_DIR)) so runepkg update / download-* works against HTTPS Debian/Kali repos.
+
+4. Fix Makefile.archutils Path Layout
+If Makefile.archutils lives at the top level while sources live in runepkg/, add SRC_DIR ?= . (or place Makefile.archutils inside runepkg/ next to the .c files) so make -f Makefile.archutils all builds cleanly out of the box.
+
+If you want, paste forge-musl-all.sh and I'll update it to build static OpenSSL (or mbedTLS) + liblzma + libzstd and pass the right flags cleanly.

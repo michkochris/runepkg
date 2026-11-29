@@ -1409,8 +1409,10 @@ int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_
         runepkg_deb_extract_opts_t opts;
         runepkg_matter_status_t st;
         memset(&opts, 0, sizeof(opts));
+        opts.sysroot         = extract_dir;
         opts.control_out_dir = control_extract_dir;
-        opts.data_out_dir = data_extract_dir;
+        opts.data_out_dir    = data_extract_dir;
+        opts.max_total_bytes = (uint64_t)1024U * 1024U * 1024U; /* 1 GiB bomb guard */
 
         st = runepkg_exomatter_extract_deb(deb_path, &opts);
         if (st != RUNEPKG_MATTER_OK) {
