@@ -142,7 +142,7 @@ C_SOURCES = runepkg_cli.c runepkg_handle.c runepkg_config.c runepkg_util.c \
 ifeq ($(WITH_CPP),1)
   override CFLAGS   += -DENABLE_CPP_FFI
   override CXXFLAGS += -DRUNEPKG_BUILD
-  LDFLAGS           += $(shell pkg-config --libs libcurl openssl libcrypto 2>/dev/null || echo "-lcurl -lcrypto") -lz
+  LDFLAGS           += $(shell pkg-config --libs libcurl openssl libcrypto 2>/dev/null || echo "-lcurl -lcrypto") $(LIBS)
   CPP_SOURCES        = runepkg_security.cpp runepkg_utility.cpp runepkg_resolver.cpp \
                        runepkg_network.cpp runepkg_guard.cpp runepkg_multiarch.cpp \
                        runepkg_building.cpp runepkg_runas.cpp

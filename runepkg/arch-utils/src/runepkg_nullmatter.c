@@ -1,0 +1,780 @@
+/******************************************************************************
+- Filename:    runepkg_nullmatter.c
+- Author:      <michkochris@gmail.com>
+- Date:        2026-11-28
+- Description: Clean-room ISO C89 multi-call applet dispatcher covering all 14 replaced utilities for runepkg and arch-utils
+- LICENSE:     GPLv3
+-
+- GPLv3 is the platinum shield of open source software and freedom.
+- Turning code into a permanent public asset that protects builders and users
+- from patent warfare and locked-down hardware.
+-
+ ******************************************************************************/
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "runepkg_darkmatter.h"
+#include "runepkg_digest.h"
+#include "runepkg_fluxmatter.h"
+#include "runepkg_mirrormatter.h"
+#include "runepkg_neomatter.h"
+#include "runepkg_nullmatter.h"
+#include "runepkg_rawmatter.h"
+#include "runepkg_spinmatter.h"
+#include "runepkg_submatter.h"
+#include "runepkg_truematter.h"
+#include "runepkg_voidmatter.h"
+
+/* --- Filesystem & Metadata Applets (Stage 1) --- */
+
+static int applet_mkdir(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    runepkg_mkdir_opts_t opts;
+    int i;
+    int rc = 0;
+
+    memset(&opts, 0, sizeof(opts));
+    opts.mode = (mode_t)0755;
+    opts.sysroot = ctx ? ctx->sysroot : NULL;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-p") == 0) {
+            opts.parents = 1;
+        } else if (strcmp(argv[i], "-m") == 0 && i + 1 < argc) {
+            runepkg_matter_status_t st = runepkg_spinmatter_parse_octal_mode(argv[++i], &opts.mode);
+            if (st != RUNEPKG_MATTER_OK) {
+                fprintf(stderr, "mkdir: invalid mode '%s'\n", argv[i]);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "mkdir: unknown option '%s'\n", argv[i]);
+            return 1;
+        } else {
+            break;
+        }
+    }
+
+    if (i >= argc) {
+        fprintf(stderr, "mkdir: missing operand\n");
+        return 1;
+    }
+
+    for (; i < argc; i++) {
+        runepkg_matter_status_t st = runepkg_neomatter_mkdir(&opts, argv[i]);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "mkdir: cannot create '%s': %s\n", argv[i], runepkg_matter_strerror(st));
+            rc = 1;
+        }
+    }
+    return rc;
+}
+
+static int applet_rm(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    runepkg_rm_opts_t opts;
+    int i;
+    int rc = 0;
+
+    memset(&opts, 0, sizeof(opts));
+    opts.sysroot = ctx ? ctx->sysroot : NULL;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        }
+        if (argv[i][0] == '-' && argv[i][1] != '\0') {
+            const char *p;
+            for (p = argv[i] + 1; *p != '\0'; p++) {
+                if (*p == 'r' || *p == 'R') {
+                    opts.recursive = 1;
+                } else if (*p == 'f') {
+                    opts.force = 1;
+                } else {
+                    fprintf(stderr, "rm: unknown option '-%c'\n", *p);
+                    return 1;
+                }
+            }
+        } else {
+            break;
+        }
+    }
+
+    if (i >= argc) {
+        if (opts.force) {
+            return 0;
+        }
+        fprintf(stderr, "rm: missing operand\n");
+        return 1;
+    }
+
+    for (; i < argc; i++) {
+        runepkg_matter_status_t st = runepkg_voidmatter_remove(&opts, argv[i]);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "rm: cannot remove '%s': %s\n", argv[i], runepkg_matter_strerror(st));
+            rc = 1;
+        }
+    }
+    return rc;
+}
+
+static int applet_cp(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    runepkg_cp_opts_t opts;
+    int i;
+    runepkg_matter_status_t st;
+
+    memset(&opts, 0, sizeof(opts));
+    opts.atomic    = 1;
+    opts.sysroot   = ctx ? ctx->sysroot : NULL;
+    opts.max_bytes = ctx ? ctx->max_bytes : 0;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        }
+        if (argv[i][0] == '-' && argv[i][1] != '\0') {
+            const char *p;
+            for (p = argv[i] + 1; *p != '\0'; p++) {
+                if (*p == 'a') {
+                    opts.recursive = 1;
+                    opts.preserve  = 1;
+                    opts.force     = 1;
+                } else if (*p == 'r' || *p == 'R') {
+                    opts.recursive = 1;
+                } else if (*p == 'p') {
+                    opts.preserve  = 1;
+                } else if (*p == 'f') {
+                    opts.force     = 1;
+                } else {
+                    fprintf(stderr, "cp: unknown option '-%c'\n", *p);
+                    return 1;
+                }
+            }
+        } else {
+            break;
+        }
+    }
+
+    if (argc - i != 2) {
+        fprintf(stderr, "cp: usage: cp [-a|-r|-p|-f] <src> <dst>\n");
+        return 1;
+    }
+
+    st = runepkg_neomatter_copy_tree(&opts, argv[i], argv[i + 1]);
+    if (st != RUNEPKG_MATTER_OK) {
+        fprintf(stderr, "cp: '%s' -> '%s': %s\n", argv[i], argv[i + 1], runepkg_matter_strerror(st));
+        return 1;
+    }
+    return 0;
+}
+
+static int applet_ln(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    runepkg_ln_opts_t opts;
+    int i;
+    runepkg_matter_status_t st;
+
+    memset(&opts, 0, sizeof(opts));
+    opts.sysroot = ctx ? ctx->sysroot : NULL;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        }
+        if (argv[i][0] == '-' && argv[i][1] != '\0') {
+            const char *p;
+            for (p = argv[i] + 1; *p != '\0'; p++) {
+                if (*p == 's') {
+                    opts.symbolic = 1;
+                } else if (*p == 'f') {
+                    opts.force = 1;
+                } else if (*p == 'n') {
+                    (void)0;
+                } else {
+                    fprintf(stderr, "ln: unknown option '-%c'\n", *p);
+                    return 1;
+                }
+            }
+        } else {
+            break;
+        }
+    }
+
+    if (argc - i != 2) {
+        fprintf(stderr, "ln: usage: ln [-s] [-f] <target> <link_name>\n");
+        return 1;
+    }
+
+    st = runepkg_mirrormatter_link(&opts, argv[i], argv[i + 1]);
+    if (st != RUNEPKG_MATTER_OK) {
+        fprintf(stderr, "ln: '%s' -> '%s': %s\n", argv[i + 1], argv[i], runepkg_matter_strerror(st));
+        return 1;
+    }
+    return 0;
+}
+
+static int applet_chmod(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    runepkg_chmod_opts_t opts;
+    int i;
+    int rc = 0;
+    runepkg_matter_status_t st;
+
+    if (argc < 3) {
+        fprintf(stderr, "chmod: usage: chmod <octal_mode> <path>...\n");
+        return 1;
+    }
+
+    memset(&opts, 0, sizeof(opts));
+    opts.sysroot = ctx ? ctx->sysroot : NULL;
+    st = runepkg_spinmatter_parse_octal_mode(argv[1], &opts.mode);
+    if (st != RUNEPKG_MATTER_OK) {
+        fprintf(stderr, "chmod: invalid octal mode '%s'\n", argv[1]);
+        return 1;
+    }
+
+    for (i = 2; i < argc; i++) {
+        st = runepkg_spinmatter_chmod(&opts, argv[i]);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "chmod: '%s': %s\n", argv[i], runepkg_matter_strerror(st));
+            rc = 1;
+        }
+    }
+    return rc;
+}
+
+static int applet_chown(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    runepkg_chown_opts_t opts;
+    int i = 1;
+    int rc = 0;
+    runepkg_matter_status_t st;
+
+    memset(&opts, 0, sizeof(opts));
+    opts.no_deref = 1;
+    opts.sysroot = ctx ? ctx->sysroot : NULL;
+
+    while (i < argc && argv[i][0] == '-' && argv[i][1] != '\0') {
+        if (strcmp(argv[i], "-h") == 0) {
+            opts.no_deref = 1;
+            i++;
+        } else if (strcmp(argv[i], "-H") == 0) {
+            opts.no_deref = 0;
+            i++;
+        } else if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        } else {
+            fprintf(stderr, "chown: unknown option '%s'\n", argv[i]);
+            return 1;
+        }
+    }
+
+    if (argc - i < 2) {
+        fprintf(stderr, "chown: usage: chown [-h] <uid[:gid]> <path>...\n");
+        return 1;
+    }
+
+    st = runepkg_spinmatter_parse_uid_gid(argv[i], &opts.uid, &opts.gid);
+    if (st != RUNEPKG_MATTER_OK) {
+        fprintf(stderr, "chown: invalid numeric owner '%s'\n", argv[i]);
+        return 1;
+    }
+
+    for (i = i + 1; i < argc; i++) {
+        st = runepkg_spinmatter_chown(&opts, argv[i]);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "chown: '%s': %s\n", argv[i], runepkg_matter_strerror(st));
+            rc = 1;
+        }
+    }
+    return rc;
+}
+
+static int applet_touch(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    runepkg_touch_opts_t opts;
+    int i;
+    int rc = 0;
+
+    memset(&opts, 0, sizeof(opts));
+    opts.sysroot = ctx ? ctx->sysroot : NULL;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-c") == 0) {
+            opts.no_create = 1;
+        } else if (strcmp(argv[i], "-t") == 0 && i + 1 < argc) {
+            long sec_val = 0;
+            runepkg_matter_status_t st = runepkg_spinmatter_parse_touch_stamp(argv[++i], &sec_val);
+            if (st != RUNEPKG_MATTER_OK) {
+                fprintf(stderr, "touch: invalid timestamp '%s'\n", argv[i]);
+                return 1;
+            }
+            opts.use_explicit = 1;
+            opts.atime_sec    = sec_val;
+            opts.atime_nsec   = 0;
+            opts.mtime_sec    = sec_val;
+            opts.mtime_nsec   = 0;
+        } else if (strcmp(argv[i], "-r") == 0 && i + 1 < argc) {
+            opts.ref_path = argv[++i];
+        } else if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "touch: unknown option '%s'\n", argv[i]);
+            return 1;
+        } else {
+            break;
+        }
+    }
+
+    if (i >= argc) {
+        fprintf(stderr, "touch: missing file operand\n");
+        return 1;
+    }
+
+    for (; i < argc; i++) {
+        runepkg_matter_status_t st = runepkg_spinmatter_touch(&opts, argv[i]);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "touch: '%s': %s\n", argv[i], runepkg_matter_strerror(st));
+            rc = 1;
+        }
+    }
+    return rc;
+}
+
+static int applet_readlink(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    int canonical = 0;
+    int no_newline = 0;
+    int i;
+    char out_buf[PATH_MAX];
+    runepkg_matter_status_t st;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        }
+        if (argv[i][0] == '-' && argv[i][1] != '\0') {
+            const char *p;
+            for (p = argv[i] + 1; *p != '\0'; p++) {
+                if (*p == 'f') {
+                    canonical = 1;
+                } else if (*p == 'n') {
+                    no_newline = 1;
+                } else {
+                    fprintf(stderr, "readlink: unknown option '-%c'\n", *p);
+                    return 1;
+                }
+            }
+        } else {
+            break;
+        }
+    }
+
+    if (i >= argc) {
+        fprintf(stderr, "readlink: missing operand\n");
+        return 1;
+    }
+
+    if (canonical) {
+        st = runepkg_truematter_readlink_f(ctx ? ctx->sysroot : NULL, argv[i], out_buf, sizeof(out_buf));
+    } else {
+        st = runepkg_truematter_readlink(argv[i], out_buf, sizeof(out_buf));
+    }
+
+    if (st != RUNEPKG_MATTER_OK) {
+        fprintf(stderr, "readlink: '%s': %s\n", argv[i], runepkg_matter_strerror(st));
+        return 1;
+    }
+
+    if (no_newline) {
+        fputs(out_buf, stdout);
+    } else {
+        printf("%s\n", out_buf);
+    }
+    return 0;
+}
+
+/* --- Archive & Stream Applets (Stage 2) --- */
+
+static runepkg_matter_status_t ar_list_cb(
+    const runepkg_ar_member_t *member,
+    runepkg_stream_t          *member_stream,
+    void                      *user_ctx
+) {
+    (void)member_stream;
+    (void)user_ctx;
+    printf("%s\n", member->name);
+    return RUNEPKG_MATTER_OK;
+}
+
+static int applet_ar(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    const char *mode_arg;
+    const char *ar_file;
+    const char *out_dir;
+    runepkg_matter_status_t st;
+
+    if (argc < 3) {
+        fprintf(stderr, "ar: usage: ar <t|x> <archive> [out_dir]\n");
+        return 1;
+    }
+    mode_arg = argv[1];
+    ar_file  = argv[2];
+    out_dir  = (argc >= 4) ? argv[3] : ".";
+
+    if (strchr(mode_arg, 't') != NULL) {
+        int fd = open(ar_file, O_RDONLY);
+        runepkg_stream_t in_s;
+        runepkg_raw_fd_ctx_t in_ctx;
+        if (fd < 0) {
+            fprintf(stderr, "ar: cannot open '%s': %s\n", ar_file, runepkg_matter_strerror(runepkg_matter_errno_to_status(errno)));
+            return 1;
+        }
+        runepkg_rawmatter_init_fd_stream(&in_s, &in_ctx, fd, 1, 0);
+        st = runepkg_darkmatter_iterate(&in_s, ar_list_cb, NULL);
+        runepkg_rawmatter_close(&in_s);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "ar: '%s': %s\n", ar_file, runepkg_matter_strerror(st));
+            return 1;
+        }
+        return 0;
+    }
+
+    if (strchr(mode_arg, 'x') != NULL) {
+        st = runepkg_darkmatter_extract_file(ar_file, out_dir,
+                                             ctx ? ctx->sysroot : NULL,
+                                             ctx ? ctx->max_bytes : 0);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "ar: extract '%s': %s\n", ar_file, runepkg_matter_strerror(st));
+            return 1;
+        }
+        return 0;
+    }
+
+    fprintf(stderr, "ar: unsupported mode '%s' (supported: t, x)\n", mode_arg);
+    return 1;
+}
+
+static runepkg_matter_status_t tar_list_cb(
+    const runepkg_entry_t *entry,
+    runepkg_stream_t      *payload_stream,
+    void                  *user_ctx
+) {
+    (void)payload_stream;
+    (void)user_ctx;
+    printf("%s\n", entry->path);
+    return RUNEPKG_MATTER_OK;
+}
+
+static int applet_tar(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    int do_extract = 0;
+    int do_list = 0;
+    runepkg_format_t codec = RUNEPKG_FMT_UNKNOWN;
+    const char *tar_file = NULL;
+    const char *dest_dir = ".";
+    int i;
+    int fd;
+    int close_fd = 1;
+    runepkg_stream_t raw_s;
+    runepkg_raw_fd_ctx_t raw_ctx;
+    runepkg_stream_t dec_s;
+    runepkg_flux_opts_t fopts;
+    runepkg_tar_opts_t topts;
+    runepkg_matter_status_t st;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-C") == 0 && i + 1 < argc) {
+            dest_dir = argv[++i];
+        } else if (strcmp(argv[i], "-f") == 0 && i + 1 < argc) {
+            tar_file = argv[++i];
+        } else if (argv[i][0] == '-' && argv[i][1] != '\0') {
+            const char *p;
+            for (p = argv[i] + 1; *p != '\0'; p++) {
+                if (*p == 'x') {
+                    do_extract = 1;
+                } else if (*p == 't') {
+                    do_list = 1;
+                } else if (*p == 'z') {
+                    codec = RUNEPKG_FMT_GZIP;
+                } else if (*p == 'J') {
+                    codec = RUNEPKG_FMT_XZ;
+                } else if (*p == 'v') {
+                    (void)0;
+                } else if (*p == 'f') {
+                    if (p[1] != '\0') {
+                        tar_file = p + 1;
+                        break;
+                    } else if (i + 1 < argc) {
+                        tar_file = argv[++i];
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    if ((!do_extract && !do_list) || !tar_file) {
+        fprintf(stderr, "tar: usage: tar <-xf|-tf> [-z|-J] <archive|-> [-C <dir>]\n");
+        return 1;
+    }
+
+    if (strcmp(tar_file, "-") == 0) {
+        fd = STDIN_FILENO;
+        close_fd = 0;
+        if (codec == RUNEPKG_FMT_UNKNOWN) {
+            codec = RUNEPKG_FMT_RAW;
+        }
+    } else {
+        fd = open(tar_file, O_RDONLY);
+        if (fd < 0) {
+            fprintf(stderr, "tar: cannot open '%s': %s\n", tar_file, runepkg_matter_strerror(runepkg_matter_errno_to_status(errno)));
+            return 1;
+        }
+        if (codec == RUNEPKG_FMT_UNKNOWN) {
+            codec = runepkg_fluxmatter_format_from_name(tar_file);
+        }
+    }
+
+    runepkg_rawmatter_init_fd_stream(&raw_s, &raw_ctx, fd, close_fd, 0);
+    fopts.fmt           = codec;
+    fopts.max_out_bytes = ctx ? ctx->max_bytes : 0;
+
+    st = runepkg_fluxmatter_open_decompress(&raw_s, &fopts, &dec_s);
+    if (st != RUNEPKG_MATTER_OK) {
+        fprintf(stderr, "tar: codec init failed: %s\n", runepkg_matter_strerror(st));
+        runepkg_rawmatter_close(&raw_s);
+        return 1;
+    }
+
+    memset(&topts, 0, sizeof(topts));
+    topts.sysroot           = ctx ? ctx->sysroot : NULL;
+    topts.max_total_bytes   = ctx ? ctx->max_bytes : 0;
+    topts.strip_leading_dot = 1;
+
+    if (do_list) {
+        st = runepkg_submatter_iterate(&dec_s, &topts, tar_list_cb, NULL);
+    } else {
+        st = runepkg_submatter_extract_to_dir(&dec_s, dest_dir, &topts, 0);
+    }
+
+    runepkg_rawmatter_close(&dec_s);
+    runepkg_rawmatter_close(&raw_s);
+
+    if (st != RUNEPKG_MATTER_OK) {
+        fprintf(stderr, "tar: '%s': %s\n", tar_file, runepkg_matter_strerror(st));
+        return 1;
+    }
+    return 0;
+}
+
+static int applet_decompress_common(
+    const runepkg_nullmatter_ctx_t *ctx,
+    runepkg_format_t                fmt,
+    const char                     *prog,
+    int                             argc,
+    char                          **argv
+) {
+    const char *in_file = NULL;
+    int i;
+    int fd;
+    int close_fd = 1;
+    runepkg_stream_t in_s;
+    runepkg_stream_t out_s;
+    runepkg_raw_fd_ctx_t in_ctx;
+    runepkg_raw_fd_ctx_t out_ctx;
+    runepkg_matter_status_t st;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        }
+        if (argv[i][0] == '-' && argv[i][1] != '\0') {
+            continue;
+        }
+        in_file = argv[i];
+        break;
+    }
+
+    if (!in_file || strcmp(in_file, "-") == 0) {
+        fd = STDIN_FILENO;
+        close_fd = 0;
+    } else {
+        fd = open(in_file, O_RDONLY);
+        if (fd < 0) {
+            fprintf(stderr, "%s: cannot open '%s': %s\n", prog, in_file,
+                    runepkg_matter_strerror(runepkg_matter_errno_to_status(errno)));
+            return 1;
+        }
+    }
+
+    runepkg_rawmatter_init_fd_stream(&in_s, &in_ctx, fd, close_fd, 0);
+    runepkg_rawmatter_init_fd_stream(&out_s, &out_ctx, STDOUT_FILENO, 0, ctx ? ctx->max_bytes : 0);
+
+    st = runepkg_fluxmatter_decompress_stream(&in_s, &out_s, fmt, ctx ? ctx->max_bytes : 0);
+    runepkg_rawmatter_close(&in_s);
+
+    if (st != RUNEPKG_MATTER_OK) {
+        fprintf(stderr, "%s: decompress failed: %s\n", prog, runepkg_matter_strerror(st));
+        return 1;
+    }
+    return 0;
+}
+
+static int applet_gzip(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    return applet_decompress_common(ctx, RUNEPKG_FMT_GZIP, "gzip", argc, argv);
+}
+
+static int applet_xz(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    return applet_decompress_common(ctx, RUNEPKG_FMT_XZ, "xz", argc, argv);
+}
+
+static int applet_zstd(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    return applet_decompress_common(ctx, RUNEPKG_FMT_ZSTD, "zstd", argc, argv);
+}
+
+/* --- Digest Applets (Stage 3: Clean-Room MD5 / SHA-256) --- */
+
+static int applet_digest_common(const runepkg_nullmatter_ctx_t *ctx, int is_sha256, int argc, char **argv) {
+    int check_mode = 0;
+    int i;
+    int rc = 0;
+    const char *prog = is_sha256 ? "sha256sum" : "md5sum";
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-c") == 0) {
+            check_mode = 1;
+        } else if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        } else if (argv[i][0] == '-' && argv[i][1] != '\0') {
+            fprintf(stderr, "%s: unknown option '%s'\n", prog, argv[i]);
+            return 1;
+        } else {
+            break;
+        }
+    }
+
+    if (check_mode) {
+        if (i >= argc) {
+            fprintf(stderr, "%s: -c requires a checksum file\n", prog);
+            return 1;
+        }
+        for (; i < argc; i++) {
+            int checked = 0;
+            int failed = 0;
+            runepkg_matter_status_t st = runepkg_digest_verify_manifest(
+                argv[i], ctx ? ctx->sysroot : NULL, is_sha256, &checked, &failed);
+            if (st != RUNEPKG_MATTER_OK) {
+                fprintf(stderr, "%s: %d of %d checksums failed in '%s'\n", prog, failed, checked, argv[i]);
+                rc = 1;
+            }
+        }
+        return rc;
+    }
+
+    if (i >= argc) {
+        char hex[65];
+        runepkg_matter_status_t st = is_sha256
+            ? runepkg_digest_file_sha256("-", hex)
+            : runepkg_digest_file_md5("-", hex);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "%s: stdin: %s\n", prog, runepkg_matter_strerror(st));
+            return 1;
+        }
+        printf("%s  -\n", hex);
+        return 0;
+    }
+
+    for (; i < argc; i++) {
+        char hex[65];
+        runepkg_matter_status_t st = is_sha256
+            ? runepkg_digest_file_sha256(argv[i], hex)
+            : runepkg_digest_file_md5(argv[i], hex);
+        if (st != RUNEPKG_MATTER_OK) {
+            fprintf(stderr, "%s: '%s': %s\n", prog, argv[i], runepkg_matter_strerror(st));
+            rc = 1;
+        } else {
+            printf("%s  %s\n", hex, argv[i]);
+        }
+    }
+    return rc;
+}
+
+static int applet_md5sum(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    return applet_digest_common(ctx, 0, argc, argv);
+}
+
+static int applet_sha256sum(const runepkg_nullmatter_ctx_t *ctx, int argc, char **argv) {
+    return applet_digest_common(ctx, 1, argc, argv);
+}
+
+static const runepkg_applet_desc_t g_applets[] = {
+    { "mkdir",     "Create directories recursively (runepkg_neomatter)",       applet_mkdir },
+    { "rm",        "Non-symlink-following safe removal (runepkg_voidmatter)",  applet_rm },
+    { "cp",        "Chunked atomic file/tree copy (runepkg_neomatter)",        applet_cp },
+    { "ln",        "Jail-checked symlink/hardlink (runepkg_mirrormatter)",     applet_ln },
+    { "chmod",     "POSIX octal mode restoration (runepkg_spinmatter)",        applet_chmod },
+    { "chown",     "Numeric uid:gid lchown restoration (runepkg_spinmatter)",  applet_chown },
+    { "touch",     "Nanosecond utimensat timestamps (runepkg_spinmatter)",     applet_touch },
+    { "readlink",  "Loop-safe symlink resolution (runepkg_truematter)",        applet_readlink },
+    { "ar",        "Clean-room ar archive parser (runepkg_darkmatter)",        applet_ar },
+    { "tar",       "USTAR/GNU/PAX streaming tar (runepkg_submatter/oddmatter)",applet_tar },
+    { "gzip",      "gzip stream decompression (runepkg_fluxmatter)",           applet_gzip },
+    { "gunzip",    "gzip stream decompression (runepkg_fluxmatter)",           applet_gzip },
+    { "xz",        "xz/LZMA2 stream decompression (runepkg_fluxmatter)",       applet_xz },
+    { "unxz",      "xz/LZMA2 stream decompression (runepkg_fluxmatter)",       applet_xz },
+    { "zstd",      "zstd stream decompression (runepkg_fluxmatter)",           applet_zstd },
+    { "unzstd",    "zstd stream decompression (runepkg_fluxmatter)",           applet_zstd },
+    { "md5sum",    "Clean-room RFC 1321 MD5 digests (runepkg_digest)",         applet_md5sum },
+    { "sha256sum", "Clean-room FIPS 180-4 SHA-256 digests (runepkg_digest)",   applet_sha256sum }
+};
+
+int runepkg_nullmatter_is_applet(const char *utility_name) {
+    size_t i;
+    size_t count = sizeof(g_applets) / sizeof(g_applets[0]);
+
+    if (!utility_name || utility_name[0] == '\0') {
+        return 0;
+    }
+    for (i = 0; i < count; i++) {
+        if (strcmp(g_applets[i].name, utility_name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int runepkg_nullmatter_dispatch(
+    const runepkg_nullmatter_ctx_t *ctx,
+    const char                     *utility_name,
+    int                             argc,
+    char                          **argv
+) {
+    size_t i;
+    size_t count = sizeof(g_applets) / sizeof(g_applets[0]);
+
+    if (!utility_name || utility_name[0] == '\0') {
+        return 1;
+    }
+    for (i = 0; i < count; i++) {
+        if (strcmp(g_applets[i].name, utility_name) == 0) {
+            return g_applets[i].fn(ctx, argc, argv);
+        }
+    }
+    fprintf(stderr, "runepkg-nullmatter: unknown utility '%s'\n", utility_name);
+    return 127;
+}
+
+void runepkg_nullmatter_print_applets(void) {
+    size_t i;
+    size_t count = sizeof(g_applets) / sizeof(g_applets[0]);
+
+    for (i = 0; i < count; i++) {
+        printf("  %-10s %s\n", g_applets[i].name, g_applets[i].summary);
+    }
+}

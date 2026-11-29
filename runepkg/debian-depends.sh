@@ -24,7 +24,7 @@ show_help() {
     echo "Options:"
     echo "  --core      Install basic C build tools (gcc, make, etc.)"
     echo "  --musl      Install musl-libc toolchain (musl-tools, musl-dev)"
-    echo "  --extended  Install C++ FFI & Networking (g++, libcurl, zlib)"
+    echo "  --extended  Install C++ FFI, Networking & Compression Codecs (g++, libcurl, zlib, liblzma-dev, libzstd-dev)"
     echo "  --all       Install everything (default if no options provided)"
     echo "  --help      Show this help message"
 }
@@ -66,8 +66,8 @@ if [[ $INSTALL_MUSL -eq 1 ]]; then
 fi
 
 if [[ $INSTALL_EXTENDED -eq 1 ]]; then
-    echo -e "${BOLD}${PURPLE}[ritual]${RESET} Invoking Extended Magic (C++ & Networking)..."
-    sudo apt-get install -y g++ libcurl4-openssl-dev libssl-dev zlib1g-dev
+    echo -e "${BOLD}${PURPLE}[ritual]${RESET} Invoking Extended Magic (C++, Networking & Compression Codecs)..."
+    sudo apt-get install -y g++ libcurl4-openssl-dev libssl-dev zlib1g-dev liblzma-dev libzstd-dev
 fi
 
 echo -e "${BOLD}${GREEN}--------------------------------------------------------${RESET}"

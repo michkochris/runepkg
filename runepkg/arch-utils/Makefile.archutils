@@ -1,8 +1,8 @@
 # ******************************************************************************
 # * Filename:    Makefile.archutils
 # * Author:      <michkochris@gmail.com>
-# * Date:        2026-11-28
-# * Description: Standalone dual-mode build for arch-utils CLI, libarchutils.a, and libarchutils.so
+# * Date:        2026-11-29
+# * Description: Self-contained dual-mode build for arch-utils CLI, libarchutils.a, libarchutils.so, and independent utilities
 # * LICENSE:     GPLv3
 # ******************************************************************************/
 
@@ -28,13 +28,13 @@ ifeq ($(WITH_ZSTD),auto)
   WITH_ZSTD := $(ZSTD_AVAILABLE)
 endif
 
-SRC_DIR ?= ..
+SRC_DIR ?= src
 
 vpath %.c $(SRC_DIR) .
 
 BASE_CFLAGS := -Wall -Wextra -Wpedantic -Werror -Wshadow -Wformat=2 -Wundef \
                -std=c89 -D_GNU_SOURCE -D_XOPEN_SOURCE=700 -g -O2 \
-               -D_FORTIFY_SOURCE=2 -fstack-protector-strong -I. -Iinclude -I$(SRC_DIR)
+               -D_FORTIFY_SOURCE=2 -fstack-protector-strong -I. -Iinclude -Iinclude/archutils -I$(SRC_DIR)
 
 ifeq ($(MUSL),1)
   CC := musl-gcc
@@ -61,7 +61,10 @@ CORE_SRCS := runepkg_truematter.c runepkg_rawmatter.c runepkg_neomatter.c \
              runepkg_darkmatter.c runepkg_fluxmatter.c runepkg_oddmatter.c \
              runepkg_submatter.c runepkg_exomatter.c runepkg_digest.c \
              runepkg_redmatter.c runepkg_protomatter.c runepkg_graymatter.c \
-             runepkg_nullmatter.c
+             runepkg_nullmatter.c runepkg_psychic.c runepkg_antimatter.c \
+             runepkg_defensive.c runepkg_util.c runepkg_config.c \
+             runepkg_host.c runepkg_state.c runepkg_storage.c \
+             runepkg_hash.c runepkg_pack.c
 
 LIB_OBJS := $(CORE_SRCS:.c=.pic.o)
 
@@ -74,11 +77,18 @@ CORE_HEADERS := $(SRC_DIR)/runepkg_portable.h $(SRC_DIR)/runepkg_matter.h \
                 $(SRC_DIR)/runepkg_protomatter.h $(SRC_DIR)/runepkg_redmatter.h \
                 $(SRC_DIR)/runepkg_spinmatter.h $(SRC_DIR)/runepkg_truematter.h \
                 $(SRC_DIR)/runepkg_voidmatter.h $(SRC_DIR)/runepkg_graymatter.h \
-                $(SRC_DIR)/runepkg_nullmatter.h
+                $(SRC_DIR)/runepkg_nullmatter.h $(SRC_DIR)/runepkg_psychic.h \
+                $(SRC_DIR)/runepkg_antimatter.h $(SRC_DIR)/runepkg_defensive.h \
+                $(SRC_DIR)/runepkg_util.h $(SRC_DIR)/runepkg_config.h \
+                $(SRC_DIR)/runepkg_host.h $(SRC_DIR)/runepkg_state.h \
+                $(SRC_DIR)/runepkg_storage.h $(SRC_DIR)/runepkg_hash.h \
+                $(SRC_DIR)/runepkg_pack.h $(SRC_DIR)/runepkg_cpp_ffi.h
 
-.PHONY: all clean install test-install
+ARCH_APPLETS := mkdir rm cp ln chmod chown touch readlink ar tar gzip gunzip xz unxz zstd unzstd md5sum sha256sum
 
-all: arch-utils libarchutils.a libarchutils.so
+.PHONY: all clean install uninstall test test-install arch-utils arch-utils-lib arch-utilities
+
+all: arch-utils-lib arch-utils arch-utilities
 
 %.pic.o: %.c
 	$(CC) $(BASE_CFLAGS) -fPIC -c $< -o $@
@@ -89,17 +99,44 @@ libarchutils.a: $(LIB_OBJS)
 libarchutils.so: $(LIB_OBJS)
 	$(CC) -shared -Wl,-soname,libarchutils.so.1 $(LIB_OBJS) -o $@ $(LIBS)
 
-arch-utils: arch_utils_main.c libarchutils.a
-	$(CC) $(BASE_CFLAGS) arch_utils_main.c libarchutils.a $(BIN_LDFLAGS) $(LIBS) -o $@
+arch-utils-lib: libarchutils.a libarchutils.so
+
+arch-utils: $(SRC_DIR)/arch_utils_main.c libarchutils.a
+	$(CC) $(BASE_CFLAGS) $(SRC_DIR)/arch_utils_main.c libarchutils.a $(BIN_LDFLAGS) $(LIBS) -o $@
+
+arch-utilities: arch-utils
+	@mkdir -p bin
+	@for applet in $(ARCH_APPLETS); do \
+		ln -sf ../arch-utils bin/$$applet ; \
+	done
+	@echo "✅ All independent utility symlinks created in bin/"
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include/archutils
 	cp arch-utils $(DESTDIR)$(PREFIX)/bin/arch-utils
 	chmod 755 $(DESTDIR)$(PREFIX)/bin/arch-utils
+	for applet in $(ARCH_APPLETS); do \
+		ln -sf arch-utils $(DESTDIR)$(PREFIX)/bin/$$applet ; \
+	done
 	cp libarchutils.a libarchutils.so $(DESTDIR)$(PREFIX)/lib/
 	ln -sf libarchutils.so $(DESTDIR)$(PREFIX)/lib/libarchutils.so.1
-	cp include/archutils/*.h $(DESTDIR)$(PREFIX)/include/archutils/
-	cp $(CORE_HEADERS) $(DESTDIR)$(PREFIX)/include/archutils/
+	cp include/archutils/*.h $(DESTDIR)$(PREFIX)/include/archutils/ || true
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/arch-utils
+	for applet in $(ARCH_APPLETS); do \
+		rm -f $(DESTDIR)$(PREFIX)/bin/$$applet ; \
+	done
+	rm -f $(DESTDIR)$(PREFIX)/lib/libarchutils.a
+	rm -f $(DESTDIR)$(PREFIX)/lib/libarchutils.so
+	rm -f $(DESTDIR)$(PREFIX)/lib/libarchutils.so.1
+	rm -rf $(DESTDIR)$(PREFIX)/include/archutils
+	@echo "✅ arch-utils successfully uninstalled from $(PREFIX)"
+
+test: all
+	sh ./tests/run_stage1_contracts.sh ./arch-utils
+	sh ./tests/run_stage2_contracts.sh ./arch-utils
+	sh ./tests/run_stage3_contracts.sh ./arch-utils
 
 test-install: all
 	@STAGE_DIR=$$(mktemp -d /tmp/archutils_stage.XXXXXX) ; \
@@ -112,3 +149,4 @@ test-install: all
 
 clean:
 	rm -f $(LIB_OBJS) arch-utils libarchutils.a libarchutils.so
+	rm -rf bin

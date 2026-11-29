@@ -1,0 +1,7 @@
+*.o
+*.pic.o
+*.a
+*.so
+arch-utils
+consumer_test
+bin/

@@ -3,5 +3,6 @@
   <component name="VcsDirectoryMappings">
     <mapping directory="" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/runepkg" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/runepkg/arch-utils" vcs="Git" />
   </component>
 </project>

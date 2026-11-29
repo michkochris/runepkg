@@ -48,9 +48,10 @@ int main(int argc, char **argv) {
         strcmp(argv[arg_idx], "-h") == 0 ||
         strcmp(argv[arg_idx], "--help") == 0 ||
         strcmp(argv[arg_idx], "--list") == 0) {
-        printf("arch-utils (GPLv3 Clean-Room ISO C89 Rescue Suite)\n");
+        printf("arch-utils: GPLv3 Clean-room implementations of utilities:\n");
+        printf("  ar tx | tar -xtzJvfC | gzip | xz | zstd | mkdir -pm | rm -rRf | cp -arRpf | ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn\n\n");
         printf("Usage: arch-utils [--sysroot=<dir>] <utility> [ARGS...]\n\n");
-        printf("Registered utilities:\n");
+        printf("Registered utilities & applets:\n");
         runepkg_nullmatter_print_applets();
         return 0;
     }
