@@ -318,7 +318,10 @@ debug: CFLAGS += -DDEBUG -O0
 debug: CXXFLAGS += -DDEBUG -O0
 debug: build
 
-test: $(TARGET)
+test-arch-utils:
+	$(Q)bash ./runepkg_arch_utils_test.sh
+
+test: $(TARGET) test-arch-utils
 	$(Q)./$(TARGET) --help
 
 static-analysis:

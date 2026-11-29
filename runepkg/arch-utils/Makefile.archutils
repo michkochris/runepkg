@@ -9,10 +9,24 @@
 CC        ?= gcc
 AR        ?= ar
 MUSL      ?= 0
-WITH_ZLIB ?= 0
-WITH_LZMA ?= 0
-WITH_ZSTD ?= 0
+WITH_ZLIB ?= auto
+WITH_LZMA ?= auto
+WITH_ZSTD ?= auto
 PREFIX    ?= /opt/arch-utils
+
+ZLIB_AVAILABLE := $(shell pkg-config --exists zlib 2>/dev/null && echo 1 || (echo "int main(){}" | $(CC) -x c - -lz -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0))
+LZMA_AVAILABLE := $(shell pkg-config --exists liblzma 2>/dev/null && echo 1 || (echo "int main(){}" | $(CC) -x c - -llzma -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0))
+ZSTD_AVAILABLE := $(shell pkg-config --exists libzstd 2>/dev/null && echo 1 || (echo "int main(){}" | $(CC) -x c - -lzstd -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0))
+
+ifeq ($(WITH_ZLIB),auto)
+  WITH_ZLIB := $(ZLIB_AVAILABLE)
+endif
+ifeq ($(WITH_LZMA),auto)
+  WITH_LZMA := $(LZMA_AVAILABLE)
+endif
+ifeq ($(WITH_ZSTD),auto)
+  WITH_ZSTD := $(ZSTD_AVAILABLE)
+endif
 
 SRC_DIR ?= ..
 
