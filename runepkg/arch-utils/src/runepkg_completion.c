@@ -38,6 +38,10 @@
 #include "runepkg_defensive.h"
 #include "runepkg_nullmatter.h"
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((weak)) int print_package_data_header(void) { return 0; }
+#endif
+
 static int g_completion_printed_count = 0;
 static const int MAX_COMPLETION_RESULTS = 99;
 
@@ -80,35 +84,6 @@ static const MultiArchPair g_multiarch_pairs[] = {
 };
 static const int g_multiarch_pairs_count =
     (int)(sizeof(g_multiarch_pairs) / sizeof(g_multiarch_pairs[0]));
-
-typedef struct {
-    const char *name;
-    const char *flags[8];
-    int         flag_count;
-} AppletCompletionSpec;
-
-static const AppletCompletionSpec g_applet_completions[] = {
-    { "mkdir",     { "-p", "-m", NULL, NULL, NULL, NULL, NULL, NULL },                   2 },
-    { "rm",        { "-r", "-f", "-rf", NULL, NULL, NULL, NULL, NULL },                  3 },
-    { "cp",        { "-a", "-r", "-p", "-f", NULL, NULL, NULL, NULL },                   4 },
-    { "ln",        { "-s", "-f", "-sf", "-n", NULL, NULL, NULL, NULL },                  4 },
-    { "chmod",     { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },                   0 },
-    { "chown",     { "-h", "-H", NULL, NULL, NULL, NULL, NULL, NULL },                   2 },
-    { "touch",     { "-c", "-t", "-r", NULL, NULL, NULL, NULL, NULL },                   3 },
-    { "readlink",  { "-f", "-n", NULL, NULL, NULL, NULL, NULL, NULL },                   2 },
-    { "ar",        { "t", "x", "-t", "-x", NULL, NULL, NULL, NULL },                     4 },
-    { "tar",       { "-xf", "-tf", "-xzf", "-xJf", "-C", NULL, NULL, NULL },             5 },
-    { "gzip",      { "-d", "-c", "-dc", NULL, NULL, NULL, NULL, NULL },                  3 },
-    { "gunzip",    { "-c", "-d", NULL, NULL, NULL, NULL, NULL, NULL },                   2 },
-    { "xz",        { "-d", "-c", "-dc", NULL, NULL, NULL, NULL, NULL },                  3 },
-    { "unxz",      { "-c", "-d", NULL, NULL, NULL, NULL, NULL, NULL },                   2 },
-    { "zstd",      { "-d", "-c", "-dc", NULL, NULL, NULL, NULL, NULL },                  3 },
-    { "unzstd",    { "-c", "-d", NULL, NULL, NULL, NULL, NULL, NULL },                   2 },
-    { "md5sum",    { "-c", NULL, NULL, NULL, NULL, NULL, NULL, NULL },                   1 },
-    { "sha256sum", { "-c", NULL, NULL, NULL, NULL, NULL, NULL, NULL },                   1 }
-};
-static const int g_applet_completions_count =
-    (int)(sizeof(g_applet_completions) / sizeof(g_applet_completions[0]));
 
 /* Tokenizer helper: extracts the active token at COMP_POINT from COMP_LINE,
  * treating whitespace as token boundaries while tolerating '=' and ':' inside
@@ -266,26 +241,26 @@ static void print_candidate(const char *name) {
 }
 
 static void complete_applet_args(const char *applet_name, const char *eff_partial, const char *eff_prev) {
-    int i;
     int f;
     size_t plen;
+    const char **flags = NULL;
+    int flag_count = 0;
 
     if (!applet_name || !eff_partial) {
         return;
     }
     plen = strlen(eff_partial);
 
+    flag_count = runepkg_nullmatter_get_applet_flags(applet_name, &flags);
+
     if (eff_partial[0] == '-' ||
-        (strcmp(applet_name, "ar") == 0 && strcmp(eff_prev, "ar") == 0 && plen == 0)) {
-        for (i = 0; i < g_applet_completions_count; i++) {
-            if (strcmp(g_applet_completions[i].name, applet_name) == 0) {
-                for (f = 0; f < g_applet_completions[i].flag_count; f++) {
-                    const char *flg = g_applet_completions[i].flags[f];
-                    if (flg && (plen == 0 || strncmp(flg, eff_partial, plen) == 0)) {
-                        print_candidate(flg);
-                    }
+        (strcmp(applet_name, "ar") == 0 && (strcmp(eff_prev, "ar") == 0 || strcmp(eff_prev, "arch-utils") == 0) && plen == 0)) {
+        if (flag_count > 0 && flags) {
+            for (f = 0; f < flag_count; f++) {
+                const char *flg = flags[f];
+                if (flg && (plen == 0 || strncmp(flg, eff_partial, plen) == 0)) {
+                    print_candidate(flg);
                 }
-                break;
             }
         }
         return;
@@ -1288,17 +1263,20 @@ void handle_binary_completion(const char *partial, const char *prev) {
                 "sync", "install", "remove", "list", "status", "list-files", "search",
                 "info", "download-only", "download-depends", "download-build-depends",
                 "depends", "verify", "update", "upgrade", "buildpkg-split", "build",
-                "switch", "bootstrap", "build-toolchain", "resolve-tree", "transactions"
+                "switch", "bootstrap", "build-toolchain", "resolve-tree", "transactions",
+                "arch-utils"
             };
+            const runepkg_applet_desc_t *applets = NULL;
+            int applet_count = runepkg_nullmatter_get_applets(&applets);
             size_t plen_cmd = strlen(eff_partial);
-            for (i = 0; i < 22; i++) {
+            for (i = 0; i < 23; i++) {
                 if (strncmp(sub_cmds[i], eff_partial, plen_cmd) == 0) {
                     print_candidate(sub_cmds[i]);
                 }
             }
-            for (i = 0; i < g_applet_completions_count; i++) {
-                if (strncmp(g_applet_completions[i].name, eff_partial, plen_cmd) == 0) {
-                    print_candidate(g_applet_completions[i].name);
+            for (i = 0; i < applet_count; i++) {
+                if (strncmp(applets[i].name, eff_partial, plen_cmd) == 0) {
+                    print_candidate(applets[i].name);
                 }
             }
         }
@@ -1332,6 +1310,15 @@ void handle_binary_completion(const char *partial, const char *prev) {
         if (eff_prev[0] == '-') {
             complete_file_paths_ext(eff_partial, g_download_dir, ".deb");
             prefix_search_and_print(eff_partial);
+        }
+    } else if (strcmp(eff_prev, "arch-utils") == 0) {
+        const runepkg_applet_desc_t *applets = NULL;
+        int applet_count = runepkg_nullmatter_get_applets(&applets);
+        size_t plen_cmd = strlen(eff_partial);
+        for (i = 0; i < applet_count; i++) {
+            if (plen_cmd == 0 || strncmp(applets[i].name, eff_partial, plen_cmd) == 0) {
+                print_candidate(applets[i].name);
+            }
         }
     } else if (strcmp(eff_prev, "install") == 0 || strcmp(eff_prev, "-i") == 0 || strcmp(eff_prev, "--install") == 0) {
         if (is_path) {

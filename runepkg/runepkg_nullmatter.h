@@ -35,6 +35,8 @@ typedef int (*runepkg_applet_fn)(
 typedef struct {
     const char       *name;
     const char       *summary;
+    const char       *flags[16];
+    int               flag_count;
     runepkg_applet_fn fn;
 } runepkg_applet_desc_t;
 
@@ -42,6 +44,20 @@ typedef struct {
  * Returns 1 if utility_name is a registered built-in utility applet, 0 otherwise.
  */
 int runepkg_nullmatter_is_applet(const char *utility_name);
+
+/*
+ * Retrieves the array of registered applet descriptors and total count.
+ */
+int runepkg_nullmatter_get_applets(const runepkg_applet_desc_t **out_applets);
+
+/*
+ * Retrieves valid command line flags for a specified utility applet.
+ * Returns total flag count on success, or -1 if applet is unknown.
+ */
+int runepkg_nullmatter_get_applet_flags(
+    const char   *utility_name,
+    const char ***out_flags
+);
 
 /*
  * Dispatches utility_name with (argc, argv) where argv[0] is the utility name.

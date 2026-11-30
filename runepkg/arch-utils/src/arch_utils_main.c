@@ -15,6 +15,8 @@
 #include <string.h>
 
 #include "runepkg_nullmatter.h"
+#include "runepkg_config.h"
+#include "runepkg_completion.h"
 
 static const char *base_name(const char *path) {
     const char *slash;
@@ -31,6 +33,12 @@ int main(int argc, char **argv) {
     int arg_idx = 1;
 
     memset(&ctx, 0, sizeof(ctx));
+
+    if (argc >= 4 && getenv("COMP_LINE") != NULL) {
+        g_completion_mode = true;
+        handle_binary_completion(argv[argc - 2], argv[argc - 1]);
+        return 0;
+    }
 
     /* Support busybox-style symlink multi-call invocation (e.g. argv[0] == "mkdir") */
     prog = base_name((argc > 0 && argv[0]) ? argv[0] : "arch-utils");
@@ -49,7 +57,7 @@ int main(int argc, char **argv) {
         strcmp(argv[arg_idx], "--help") == 0 ||
         strcmp(argv[arg_idx], "--list") == 0) {
         printf("arch-utils: GPLv3 Clean-room implementations of utilities:\n");
-        printf("  ar tx | tar -xtzJvfC | gzip | xz | zstd | mkdir -pm | rm -rRf | cp -arRpf | ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn\n\n");
+        printf("  ar tx | tar -xtzJvfC | gzip -dc | xz -dc | zstd -dc | mkdir -pm | rm -rRf | cp -arRpf | ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn\n\n");
         printf("Usage: arch-utils [--sysroot=<dir>] <utility> [ARGS...]\n\n");
         printf("Registered utilities & applets:\n");
         runepkg_nullmatter_print_applets();

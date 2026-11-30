@@ -714,24 +714,42 @@ static int applet_sha256sum(const runepkg_nullmatter_ctx_t *ctx, int argc, char 
 }
 
 static const runepkg_applet_desc_t g_applets[] = {
-    { "mkdir",     "Create directories recursively (runepkg_neomatter)",       applet_mkdir },
-    { "rm",        "Non-symlink-following safe removal (runepkg_voidmatter)",  applet_rm },
-    { "cp",        "Chunked atomic file/tree copy (runepkg_neomatter)",        applet_cp },
-    { "ln",        "Jail-checked symlink/hardlink (runepkg_mirrormatter)",     applet_ln },
-    { "chmod",     "POSIX octal mode restoration (runepkg_spinmatter)",        applet_chmod },
-    { "chown",     "Numeric uid:gid lchown restoration (runepkg_spinmatter)",  applet_chown },
-    { "touch",     "Nanosecond utimensat timestamps (runepkg_spinmatter)",     applet_touch },
-    { "readlink",  "Loop-safe symlink resolution (runepkg_truematter)",        applet_readlink },
-    { "ar",        "Clean-room ar archive parser (runepkg_darkmatter)",        applet_ar },
-    { "tar",       "USTAR/GNU/PAX streaming tar (runepkg_submatter/oddmatter)",applet_tar },
-    { "gzip",      "gzip stream decompression (runepkg_fluxmatter)",           applet_gzip },
-    { "gunzip",    "gzip stream decompression (runepkg_fluxmatter)",           applet_gzip },
-    { "xz",        "xz/LZMA2 stream decompression (runepkg_fluxmatter)",       applet_xz },
-    { "unxz",      "xz/LZMA2 stream decompression (runepkg_fluxmatter)",       applet_xz },
-    { "zstd",      "zstd stream decompression (runepkg_fluxmatter)",           applet_zstd },
-    { "unzstd",    "zstd stream decompression (runepkg_fluxmatter)",           applet_zstd },
-    { "md5sum",    "Clean-room RFC 1321 MD5 digests (runepkg_digest)",         applet_md5sum },
-    { "sha256sum", "Clean-room FIPS 180-4 SHA-256 digests (runepkg_digest)",   applet_sha256sum }
+    { "mkdir",     "Create directories recursively (runepkg_neomatter)",
+      { "-p", "-m", NULL }, 2, applet_mkdir },
+    { "rm",        "Non-symlink-following safe removal (runepkg_voidmatter)",
+      { "-r", "-f", "-rf", NULL }, 3, applet_rm },
+    { "cp",        "Chunked atomic file/tree copy (runepkg_neomatter)",
+      { "-a", "-r", "-p", "-f", NULL }, 4, applet_cp },
+    { "ln",        "Jail-checked symlink/hardlink (runepkg_mirrormatter)",
+      { "-s", "-f", "-sf", "-n", NULL }, 4, applet_ln },
+    { "chmod",     "POSIX octal mode restoration (runepkg_spinmatter)",
+      { NULL }, 0, applet_chmod },
+    { "chown",     "Numeric uid:gid lchown restoration (runepkg_spinmatter)",
+      { "-h", "-H", NULL }, 2, applet_chown },
+    { "touch",     "Nanosecond utimensat timestamps (runepkg_spinmatter)",
+      { "-c", "-t", "-r", NULL }, 3, applet_touch },
+    { "readlink",  "Loop-safe symlink resolution (runepkg_truematter)",
+      { "-f", "-n", NULL }, 2, applet_readlink },
+    { "ar",        "Clean-room ar archive parser (runepkg_darkmatter)",
+      { "t", "x", "-t", "-x", NULL }, 4, applet_ar },
+    { "tar",       "USTAR/GNU/PAX streaming tar (runepkg_submatter/oddmatter)",
+      { "-xf", "-tf", "-xzf", "-xJf", "-C", NULL }, 5, applet_tar },
+    { "gzip",      "gzip stream decompression (runepkg_fluxmatter)",
+      { "-d", "-c", "-dc", NULL }, 3, applet_gzip },
+    { "gunzip",    "gzip stream decompression (runepkg_fluxmatter)",
+      { "-c", "-d", NULL }, 2, applet_gzip },
+    { "xz",        "xz/LZMA2 stream decompression (runepkg_fluxmatter)",
+      { "-d", "-c", "-dc", NULL }, 3, applet_xz },
+    { "unxz",      "xz/LZMA2 stream decompression (runepkg_fluxmatter)",
+      { "-c", "-d", NULL }, 2, applet_xz },
+    { "zstd",      "zstd stream decompression (runepkg_fluxmatter)",
+      { "-d", "-c", "-dc", NULL }, 3, applet_zstd },
+    { "unzstd",    "zstd stream decompression (runepkg_fluxmatter)",
+      { "-c", "-d", NULL }, 2, applet_zstd },
+    { "md5sum",    "Clean-room RFC 1321 MD5 digests (runepkg_digest)",
+      { "-c", NULL }, 1, applet_md5sum },
+    { "sha256sum", "Clean-room FIPS 180-4 SHA-256 digests (runepkg_digest)",
+      { "-c", NULL }, 1, applet_sha256sum }
 };
 
 int runepkg_nullmatter_is_applet(const char *utility_name) {
@@ -747,6 +765,36 @@ int runepkg_nullmatter_is_applet(const char *utility_name) {
         }
     }
     return 0;
+}
+
+int runepkg_nullmatter_get_applets(const runepkg_applet_desc_t **out_applets) {
+    if (out_applets) {
+        *out_applets = g_applets;
+    }
+    return (int)(sizeof(g_applets) / sizeof(g_applets[0]));
+}
+
+int runepkg_nullmatter_get_applet_flags(
+    const char   *utility_name,
+    const char ***out_flags
+) {
+    size_t i;
+    size_t count = sizeof(g_applets) / sizeof(g_applets[0]);
+
+    if (!utility_name || utility_name[0] == '\0') {
+        if (out_flags) *out_flags = NULL;
+        return -1;
+    }
+    for (i = 0; i < count; i++) {
+        if (strcmp(g_applets[i].name, utility_name) == 0) {
+            if (out_flags) {
+                *out_flags = (const char **)g_applets[i].flags;
+            }
+            return g_applets[i].flag_count;
+        }
+    }
+    if (out_flags) *out_flags = NULL;
+    return -1;
 }
 
 int runepkg_nullmatter_dispatch(
