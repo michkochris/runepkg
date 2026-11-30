@@ -11,7 +11,12 @@
 [![FFI: C++](https://img.shields.io/badge/FFI-C%2B%2B-blue.svg)](https://isocpp.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-**runepkg** is a **absolute tooling/rescue package manager**
+**runepkg** is truly an absolute tooling/rescue package manager for the Debian ecosystem.
+
+- ⚡ **Benefit:** `runepkg` installs and tracks `somepkg` straight into the root filesystem, only ensuring that what it installs works.
+- 💀 **Downside:** In a rescue operation, running `runepkg -i somepkg` has no guardrails and can intentionally or accidentally break the rest of the filesystem.
+
+🌀 **dpkg & apt Compatibility:** To use `runepkg` alongside `apt` and `dpkg`, run repeated `apt upgrade` and `runepkg upgrade` passes to get both databases moving in sync so `runepkg -i somepkg` works seamlessly.
 
 🛡️ *GPLv3 is the platinum shield of open source software and freedom—turning code into a permanent public asset that protects builders and users from patent warfare and locked-down hardware.*
 
