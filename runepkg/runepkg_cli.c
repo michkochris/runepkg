@@ -200,7 +200,7 @@ static int collect_pkg_args(int argc, char *argv[], int *idx, const char *out_pk
 
 void usage(void) {
     printf("runepkg (absolute tooling/rescue package manager)\n\n");
-    printf("arch-utils: GPLv3 Clean-room implementations of utilities:\n");
+    printf("runepkg arch-utils: GPLv3 Clean-room implementations of utilities:\n");
     printf("  ar tx | tar -xtzJvfC | gzip -dc | xz -dc | zstd -dc | mkdir -pm | rm -rRf | cp -arRpf | ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn\n\n");
     printf("Usage:\n");
     printf("  runepkg <COMMAND> [OPTIONS] [ARGUMENTS]\n\n");
@@ -256,7 +256,7 @@ void usage(void) {
     printf("                                          Guarantees atomic state and system integrity by tracking\n");
     printf("                                          transactional boundaries from start to finish.\n");
     printf("  verify <pkg>                            Cryptographic package verification using GPG.\n\n");
-    printf("arch-utils: GPLv3 Clean-room implementations of utilities:\n");
+    printf("runepkg arch-utils: GPLv3 Clean-room implementations of utilities:\n");
     printf("  ar tx | tar -xtzJvfC | gzip -dc | xz -dc | zstd -dc | mkdir -pm | rm -rRf | cp -arRpf | ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn\n\n");
 
     handle_version();

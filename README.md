@@ -15,6 +15,11 @@
 
 🛡️ *GPLv3 is the platinum shield of open source software and freedom—turning code into a permanent public asset that protects builders and users from patent warfare and locked-down hardware.*
 
+💎 `runepkg arch-utils: GPLv3 Clean-room implementations of utilities:`
+  `ar tx | tar -xtzJvfC | gzip -dc | xz -dc | zstd -dc | mkdir -pm | rm -rRf | cp -arRpf | ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn`
+
+*Read the [arch-utils README](runepkg/arch-utils/README.md) for full library and multi-call rescue documentation.*
+
 **runepkg** was never conceived to simply compete with `dpkg`, `apt`, or `busybox dpkg`; it was engineered from the very foundation to surpass them across every dimension. Originally envisioned as an uncompromising, high-grade computer science project built to meet the rigorous software reliability standards of NASA or similar mission-critical organizations, **runepkg** is engineered specifically for the **Debian ecosystem** to deliver bare-metal `.deb` packages with lightning-fast binary speed and zero bloat.
 
 **runepkg** is a high-performance hybrid C89/C++ package manager engineered for the **Debian ecosystem**. Treating the entire Debian universe as a universal supply chain, **runepkg** enables developers to unearth and deploy software—affectionately referred to as `runes` or `.deb`s—from any Debian repository or historical archive with extreme speed and precision. Built around a robust dual-tier workflow, you use the full **Extended C++ runepkg** and companion executable named `runas` on your host computer to stage, prepare, build, and deploy an embedded Debian system. Once deployed to the destination device, everything is managed by the ultra-compact **Minimal C89 runepkg**—a tiny **~417 KB to ~536 KB zero-dependency static binary** providing low-level core installation and extraction comparable to `dpkg` or `busybox dpkg`.
