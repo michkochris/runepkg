@@ -15,7 +15,7 @@
 
 🛡️ *GPLv3 is the platinum shield of open source software and freedom—turning code into a permanent public asset that protects builders and users from patent warfare and locked-down hardware.*
 
-💎 **runepkg arch-utils: GPLv3 Clean-room implementations of utilities:**
+💎 **runepkg arch-utils: GPLv3 Clean-room implementations of utilities:**  
   ar tx | tar -xtzJvfC | gzip -dc | xz -dc | zstd -dc | mkdir -pm | rm -rRf | cp -arRpf | ln -sfn | chmod | chown -hH | touch -ctr | md5sum -c | sha256sum -c | readlink -fn
 
 *Read the [arch-utils README](runepkg/arch-utils/README.md) for full library and multi-call rescue documentation.*
