@@ -1,0 +1,208 @@
+Implementation Plan: runepkg & runas Target Unification & Per-Profile Architecture
+This plan specifies the technical implementation details for unifying target profiles, toolchain sysroot paths (target_sysroot), per-profile package state tracking (<sysroot>/srv/lib/runepkg_dir/runepkg_db), disposable profile management, predictive psychic_matrix.bin sysroot indexing, C89/C++17 boundary safety, and predictive FSM head/tail tracking across runepkg (psychic) and runas.
+User Review Required & Design Invariants
+Important
+Self-Contained Target Config Provisioning (<sysroot>/etc/runepkg/): When a target sysroot /mnt/runepkg/<profile> is staged or initialized:
+•
+Native Config Provisioning: runepkg provisions <sysroot>/etc/runepkg/runepkgconfig and <sysroot>/etc/runepkg/config_registry.txt pre-configured for native operation (install_dir=/, runepkg_db=/srv/lib/runepkg_dir/runepkg_db).
+•
+Chroot & Boot Readiness: If /mnt/runepkg/<profile> is chrooted or booted on real hardware, runepkg running natively inside finds its own valid /etc/runepkg/runepkgconfig and runepkg_db in place.
+•
+Active State Entanglement: <sysroot>/etc/runepkg/active_target.conf is written with ACTIVE_TARGET=<profile> so native target tools recognize their sysroot identity.
+Important
+Single Authoritative DB Path Formula (runepkg_config_get_effective_db_dir): Host runepkg computes g_runepkg_db_dir using one single formula across all execution modes:
+•
+If <root> == / (Host Root): Returns /srv/lib/runepkg_dir/runepkg_db (tracks ONLY host packages installed directly to /).
+•
+If <root> != / (Alternate install_dir OR Target Profile target_sysroot): Returns <root>/srv/lib/runepkg_dir/runepkg_db (e.g. /mnt/runepkg/<profile>/srv/lib/runepkg_dir/runepkg_db or /srv/lib/runepkg_dir/install_dir/srv/lib/runepkg_dir/runepkg_db).
+•
+Unified Maintenance: One single path formula maintains database isolation for both alternate install locations and cross-target sysroots.
+•
+Self-Contained & Chroot Native: If <root> is chrooted or booted into, runepkg running natively inside finds its database at /srv/lib/runepkg_dir/runepkg_db.
+•
+Single-Step Teardown: Deleting /mnt/runepkg/<profile> via runepkg -r --remove-profile <profile> automatically deletes both the sysroot and its database in a single rm -rf step with zero host residue.
+Important
+Staged Execution Phases:
+1.
+Phase 1 (Pass One - Core Isolation): Unify TargetProfile struct, implement 4-tier target precedence, single effective DB path helper (runepkg_config_get_effective_db_dir), CLI --target=<profile> flag, safe teardown (remove-profile), and target /etc/runepkg/ config provisioning.
+2.
+Phase 2 (Debian-First runas): Bind runas matrix parsing to TargetProfile, update sysroot build paths to /mnt/runepkg/<profile>, wire Multi-Arch dependency filters, and preserve legacy runas build-toolchain intact.
+3.
+Phase 3 (psychic_matrix.bin & Prophecy): Implement psychic_matrix.bin binary serialization with "PSYC" header bounds checking, header/library-to-Debian prophecy mapping, and pre-flight sysroot probes.
+4.
+Phase 4 (FSM Head/Tail Tracking): Wire head/tail transaction state logging in runepkg_state.c.
+Important
+C89 Memory & Pointer Ownership Rule (const char *):
+•
+Managed Pointer Ownership: runepkg_config_get_effective_db_dir() returns a const char * pointer to managed memory (g_runepkg_db_dir), valid for the process lifetime. Callers do not free this pointer.
+•
+Buffer Filling Convention: Helpers that format path strings (e.g. runepkg_config_get_profile_paths(profile_name, out_sysroot, sysroot_sz, out_db_dir, db_sz)) write into caller-supplied stack buffers, completely eliminating heap allocation leaks in C89.
+Important
+Binary Format Bounds & Struct Safety (psychic_matrix.bin):
+•
+Binary Header Layout: Contains char magic[4] ("PSYC"), uint32_t version, uint32_t entry_count, and uint64_t total_bytes.
+•
+Bounds Validation: Readers verify magic == "PSYC", version == 1, and total_bytes == actual_file_size before parsing records. If truncated or invalid, psychic safely auto-regenerates the index by scanning the sysroot.
+Important
+Teardown Safety & Nonexistent Path Guardrail (remove-profile):
+•
+Nonexistent Path No-Op: runepkg -r --remove-profile <profile> checks runepkg_util_file_exists() first; if absent, returns success immediately (clean no-op).
+•
+realpath() Boundary Check: If present, resolves realpath(), verifies the canonical path starts strictly with /mnt/runepkg/, and verifies it is NOT /, /mnt, or /mnt/runepkg before executing recursive removal.
+Important
+Canonical Profile Name vs. deb_host_arch (arm64 vs. aarch64-linux-gnu): runepkg_psychic_parse_target_arch() populates both fields side-by-side in TargetProfile:
+•
+deb_host_arch (arm64): Used for Debian repository queries, stanza matching, and package qualifiers (:arm64).
+•
+triplet (aarch64-linux-gnu): Canonical profile identifier used for sysroot directory pathing (/mnt/runepkg/aarch64-linux-gnu), multi-arch header paths (/usr/include/aarch64-linux-gnu), library paths (/usr/lib/aarch64-linux-gnu), and dynamic linkers.
+Important
+C89 vs. C++17 Boundary & Atomic State Activation:
+1.
+Strict C89 Header Standard: All declarations in runepkg_config.h and runepkg_psychic.h remain strictly C89-compliant (/* */ comments, top-of-block variable declarations, wrapped in extern "C" when included by .cpp files).
+2.
+Atomic Profile Activation: runepkg_config_activate_profile() sets g_active_profile, g_target_sysroot, and g_runepkg_db_dir atomically in one entry point before any C++ runas module accesses target context.
+Important
+4-Tier Target Precedence Order: Target context resolution in runepkg_config.c strictly follows this 4-tier hierarchy:
+1.
+CLI Flag (--target=<profile>) — Highest precedence; overrides session and config for the invocation.
+2.
+Active Session State (active_target.conf) — Created/managed via switch <profile> and cleared via switch --reset.
+3.
+Config File Defaults (runepkgconfig) — Reads target_arch / target_sysroot if present.
+4.
+Host Mode (x86_64-linux-gnu, /) — Fallback when no target is specified anywhere. Invariance Rule: switch commands only write active_target.conf and NEVER modify runepkgconfig on disk.
+Proposed Changes
+Phase 1: Core Target Profile Unification, Precedence & DB Isolation
+[MODIFY]  runepkg_config.h
+•
+Unify TargetProfile as the single authoritative C89/C++ struct across runepkg, psychic, and runas (following the unified PkgInfo struct pattern).
+•
+Ensure strict C89 syntax (/* */ comments, top-of-block variable declarations, extern "C" wrappers).
+•
+Rename extern char *g_target_install_dir; to extern char *g_target_sysroot; (supporting legacy g_target_install_dir alias if required).
+•
+Add helper declarations with managed pointer ownership and buffer filling rules:
+◦
+const char *runepkg_config_get_effective_db_dir(void); (returns managed string; caller does not free)
+◦
+int runepkg_config_get_profile_paths(const char *profile_name, char *out_sysroot, size_t sysroot_sz, char *out_db_dir, size_t db_sz); (fills stack buffers)
+•
+Add target config provisioning prototype: int runepkg_config_provision_target_sysroot_config(const char *sysroot_path, const TargetProfile *profile);.
+•
+Codify 4-tier target precedence resolution (runepkg_config_resolve_target()).
+[MODIFY]  runepkg_config.c
+•
+Implement runepkg_config_get_effective_db_dir() using the single formula rule:
+◦
+If <root> == "/": returns /srv/lib/runepkg_dir/runepkg_db.
+◦
+If <root> != "/" (alternate install_dir or target_sysroot): returns <root>/srv/lib/runepkg_dir/runepkg_db.
+•
+Implement runepkg_config_get_profile_paths() to centralize sysroot and DB path derivation using canonical triplet and stack buffers.
+•
+Implement runepkg_config_provision_target_sysroot_config() to generate <target_sysroot>/etc/runepkg/runepkgconfig, <target_sysroot>/etc/runepkg/config_registry.txt, and <target_sysroot>/etc/runepkg/active_target.conf during sysroot initialization.
+•
+Implement 4-tier target resolution order in runepkg_config_load().
+•
+Implement atomic target activation in runepkg_config_activate_profile().
+•
+Ensure runepkg_config_save_active_state() only updates active_target.conf without touching runepkgconfig.
+[MODIFY] runepkgconfig
+•
+Rename target_install_dir key to target_sysroot (commented out by default).
+•
+Document 4-tier resolution and defaulting rule to /mnt/runepkg/<profile>.
+[MODIFY]  runepkg_cli.c
+•
+Add command-line flag handling for --target=<profile> (e.g. runepkg --target=aarch64-linux-gnu -i libtool).
+•
+Implement target precedence override logic: --target=<profile> CLI flag dynamically overrides runepkgconfig settings (target_arch / target_sysroot) for the execution.
+•
+Support normalization of input profile names via psychic so --target=arm64 maps to canonical profile aarch64-linux-gnu.
+•
+Add profile teardown command runepkg -r --remove-profile <profile> (or runepkg --target=<profile> --purge-profile):
+◦
+Handles nonexistent path cleanly (returns success immediately if runepkg_util_file_exists() is false).
+◦
+Validates realpath() boundary (verifying target is strictly under /mnt/runepkg/ and NOT /, /mnt, or root directory).
+•
+When --target or --target=<profile> is specified, invoke unified atomic target activation to set g_active_profile and g_target_sysroot, provision target config via runepkg_config_provision_target_sysroot_config(), and update g_runepkg_db_dir dynamically via runepkg_config_get_effective_db_dir().
+•
+Ensure runepkg --target -l queries installed packages directly from /mnt/runepkg/<profile>/srv/lib/runepkg_dir/runepkg_db.
+[MODIFY]  runepkg_storage.c
+•
+Ensure package metadata operations (pkginfo.bin, status, available, installed file lists) strictly respect runepkg_config_get_effective_db_dir().
+•
+Abandon host database fallback scanning during non-root install_dir or target profile operations to prevent host state leaking into alternate queries.
+Phase 2: Standard Debian Compatibility First in runas & Target Matrix Unification
+[MODIFY]  runepkg_matrix.cpp
+•
+Update RuneMatrixEngine::parse_profile() to directly bind to g_active_profile (TargetProfile) loaded by runepkg_config_load_profile().
+[MODIFY]  runepkg_building.cpp
+•
+Update default sysroot references in build workflows from /mnt/clfs/ to /mnt/runepkg/.
+•
+Preserve legacy raw cross-toolchain build code (runas build-toolchain) intact for special edge cases (uClibc).
+•
+Enhance standard runas --target=<profile> build <pkg> to cross-compile against staged sysroots at /mnt/runepkg/<profile>.
+[MODIFY]  runepkg_resolver.cpp
+•
+Align target profile resolution with runepkg_config 4-tier target loading logic.
+Phase 3: Predictive psychic Binary Matrix (psychic_matrix.bin) & Prophecy Mapping
+[MODIFY]  runepkg_psychic.h &  runepkg_psychic.c
+•
+Align RunePkgTargetSpec (deb_arch, gnu_triplet) directly with TargetProfile (deb_host_arch, triplet).
+•
+Bind runepkg_psychic_parse_target_arch() to resolve and normalize raw inputs (e.g. arm64:aarch64-linux-gnu -> deb_host_arch=arm64, triplet=aarch64-linux-gnu, canonical profile=aarch64-linux-gnu).
+•
+Expand runepkg_psychic_anchor_dynamic_linker() to verify and link both /lib/ld-linux-aarch64.so.1 and /lib/<triplet>/ld-linux-aarch64.so.1 into usr/lib/<triplet>/ under UsrMerge layouts.
+•
+Implement psychic_matrix.bin binary serialization and reader with strict bounds checking:
+◦
+Header struct: PsychicMatrixHeader containing magic[4] ("PSYC"), version (1), entry_count, and total_bytes.
+◦
+Readers validate magic, version, and total_bytes == file_size before parsing.
+◦
+Auto-regenerates safely if truncated or corrupted.
+•
+Implement Header/Library-to-Debian Prophecy Mapping:
+◦
+Cross-references missing build symbols/headers against binary repository index (repo_index.bin / Recommends / Suggests / Build-Depends metadata) to recommend missing .deb packages (e.g. zlib1g-dev:arm64).
+•
+Expand runepkg_psychic_prophecy_check() to inspect psychic_matrix.bin and verify dynamic linkers, libc headers, and compiler availability before runas executes a build.
+Phase 4: Predictive FSM Head/Tail Tracking
+[MODIFY]  runepkg_state.c
+•
+Implement Head (intent/pre-state snapshot) and Tail (resulting post-state snapshot) state logging in FSM transactions.
+•
+Write transition head/tail log records to g_log_dir/fsm_journal.log.
+Verification Plan
+Automated Tests & Sanity Script
+1.
+Run target build compilation using Makefile:
+make clean && make
+2.
+Test CLI --target=<profile> resolution and listing:
+./runepkg --target=arm64:aarch64-linux-gnu -l
+3.
+Test per-profile DB isolation & target config provisioning:
+◦
+Verify /mnt/runepkg/aarch64-linux-gnu/etc/runepkg/runepkgconfig, config_registry.txt, active_target.conf, and psychic_matrix.bin creation.
+4.
+Test profile teardown / removal safety:
+◦
+Run profile removal command on nonexistent profile (verify clean no-op).
+◦
+Run profile removal on /mnt/runepkg/aarch64-linux-gnu (verify clean removal and realpath() boundary validation).
+5.
+Test 4-tier precedence:
+◦
+Test CLI --target overriding active_target.conf and runepkgconfig.
+6.
+Run existing sanity bash script:
+./test_fsm_chaos.sh
+Manual Verification
+•
+Verify that runepkg --target=arm64:aarch64-linux-gnu -i libtool populates /mnt/runepkg/aarch64-linux-gnu sysroot and provisions <target_sysroot>/etc/runepkg/ correctly.
+•
+Verify runas --target=aarch64-linux-gnu recognizes /mnt/runepkg/aarch64-linux-gnu sysroot setup and uses psychic_matrix.bin for Multi-Arch recommendations.
