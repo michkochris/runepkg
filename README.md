@@ -108,6 +108,49 @@ Starting from its lowest C89 core up to the C++ FFI forge, **runepkg** is engine
 
 ---
 
+## 🏛️ The 2-Layer Multi-Repository Architectural Hierarchy
+
+`runepkg` is a downstream package manager CLI tool in a unified 2-layer, 5-repository modular architecture:
+
+```text
+                  +-----------------------------------+
+                  |      arch-utils (Layer 0)         |
+                  | Pure C89 Bare-Metal Rescue Engine |
+                  +-----------------+-----------------+
+                                    |
+                                    v
++-----------------------+ +--------------------+ +-----------------------+
+|  THE LINUX TRIFECTA   | |                    | |  EXPORT PIPELINE &    |
+| (Package Fuel Drive)  | |     OMNIVAULT      | |  OMNIVAULT APPLET     |
+|                       | |      (Layer 1)     | |     CAPABILITIES      |
+| [1] runepkg (Debian)  | |                    | |                       |
+|     .deb Payloads     |---> Master Stateful  |---> export_>_arch-utils |
+|                       | |  Package Engine &  | |  export_>_runepkg     |
+| [2] util_dvf (RPM)    | | Multicall Applet   | |  export_>_util_dvf    |
+|     .rpm Payloads     |--->   Dispatcher     |---> export_>_echelon    |
+|                       | |                    | |                       |
+| [3] pacfiend (Arch)   | |                    | |  * omniash POSIX Sh   |
+|     .pkg.tar.zst      | |                    | |  * SIMD grep / vi     |
++-----------------------+ +---------+----------+ +-----------------------+
+                                    |
+                                    v
+                  +-----------------------------------+
+                  |        Echelon (Layer 4)          |
+                  | Dedicated Init & Supervisor System|
+                  | Solarus PID 1 & Titan Supervisor  |
+                  +-----------------------------------+
+```
+
+| Global Layer | Repository / Component | Primary Role & Modules | Precise Architecture & Design Purpose |
+| :--- | :--- | :--- | :--- |
+| **Layer 0: Bare-Metal Rescue Bedrock** | **`arch-utils`** | Pure ANSI C89 Rescue Suite (`utility_psychic`, `utility_*matter`, `utility_pack`, `utility_hash`, `utility_defensive`, `utility_util`). | **The Bare-Metal Foundation:** Zero external library dependencies, zero state/DB requirements, strict C89 purity (`make check-purity`). Holds all low-level filesystem primitives, archive unpacking, `usrmerge` alignment, and memory safety. Runs in standalone emergency recovery mode or initramfs. |
+| **Layer 1: Multicall Applet Engine & Stateful Floor** | **`omnivault`** | **1. C89 Applet Floor:** `init`, `mount`, `cp`, `mv`, `rm`, `mkdir`, `tar`, `ar`, `gzip`, `xz`, `zstd`, `grep`, `vi`, `omni_solaris`.<br>**2. Stateful Engine:** `omni_state`, `omni_storage`, `omni_config`, `omni_completion`.<br>**3. Export Pipeline:** `export_>_arch-utils.sh`, `export_>_runepkg.sh`, `export_>_util_dvf.sh`, `export_>_echelon.sh`. | **Master Multicall Engine & Directional Sync Source:** Powers 50+ full-featured desktop applets, zero-heap PID 1 init floor, 8-state transactional FSM engine, and multi-format package database. Houses the automated `export_>_*` directional pipeline that syncs updated code downstream. |
+| **Layer 2: Downstream Package Managers & Source Forges** | **`runepkg`**, **`util_dvf`**, **`pacfiend`** | **1. Debian:** `runepkg` (binary CLI) + **`runas`** (Debian Source Mana Fiend for CLFS builds).<br>**2. RPM:** `dvf` (manager) + **`util_dvf`** (RPM/CPIO builder).<br>**3. Arch:** `pacfiend` (ALPM manager) + **`crackpkg`** (Arch `makepkg` source builder). | **Indefinitely Separated Distro Package Managers & Toolchain Forges:** Independent distribution-specific package managers and source package build engines. Consumes Layer 0 (`arch-utils`) and Layer 1 (`omnivault`) via compatibility shims without dragging in unused distribution tools, fueling `omnivault`'s engine growth. |
+| **Layer 3: Extended C++20 FFI Performance Engines** | **`omnivault`** / **`runepkg`** | `omniash` POSIX shell, `omni_nebula.cc` (multi-threaded streaming), SIMD `grep`, `omni_index.cc` (Patricia Trie), `omni_titan.cc` (supervisor), `omni_tui.cc`, parallel HTTP downloader (`libcurl` on host builds). | **High-Level Performance Weaved via C ABI:** High-level C++20 engines weaved back into Layer 1 (`omnivault`) and Layer 2 (`runepkg` / `runas`) across the flat `extern "C"` ABI bridge (`omni_bridge.h`). Provides multi-threading, SIMD pattern matching, parallel downloads, and Patricia Trie lookup while preserving pure C89 minimal mode (`WITH_CPP=0`). |
+| **Layer 4: Dedicated Init System & Supervisor** | **`Echelon`** | Solarus zero-heap ANSI C89 PID 1 floor (`omni_solaris.c`) + Titan C++20 DAG supervisor (`omni_titan.cc`). | **The Apex Dedicated Init System:** Fully isolated, self-healing init system and daemon supervisor (`_install/sbin/init`), completely decoupled from package managers (`-DECHELON_STANDALONE_INIT`), growing independently into the ultimate system boot architecture. |
+
+---
+
 ## Host System Requirements & Dependency Mapping
 
 **runepkg** and **runas** can be compiled on virtually any Linux distribution. Depending on whether you are building the Minimal C89 Core, the Extended C++ FFI Suite, or using **runas** for source package forging, ensure the following host packages are installed:

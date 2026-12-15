@@ -126,7 +126,7 @@ int runepkg_util_get_elf_dependencies(const char *elf_path, const char *readelf_
     ctx.deps = out_deps;
     ctx.count = out_count;
 
-    if (runepkg_truematter_elf_get_needed(elf_path, elf_needed_cb, &ctx) != RUNEPKG_MATTER_OK) {
+    if (utility_truematter_elf_get_needed(elf_path, elf_needed_cb, &ctx) != RUNEPKG_MATTER_OK) {
         return -1;
     }
 
@@ -164,7 +164,7 @@ char *runepkg_util_safe_strncpy(char *dest, const char *src, size_t n) {
 }
 
 char *runepkg_util_concat_path(const char *dir, const char *file) {
-    return runepkg_secure_path_concat(dir, file);
+    return utility_secure_path_concat(dir, file);
 }
 
 /* --- Version Comparison (C89) --- */
@@ -877,7 +877,7 @@ char *runepkg_util_expand_vars(const char *input) {
 
     if (!input) return NULL;
 
-    result = (char *)runepkg_secure_malloc(res_size);
+    result = (char *)utility_secure_malloc(res_size);
     if (!result) return NULL;
 
     while (*p) {
@@ -906,7 +906,7 @@ char *runepkg_util_expand_vars(const char *input) {
                         while (res_len + val_len + 1 >= res_size) {
                             void *temp;
                             res_size *= 2;
-                            temp = runepkg_secure_realloc(result, res_size);
+                            temp = utility_secure_realloc(result, res_size);
                             if (!temp) {
                                 free(result);
                                 return NULL;
@@ -927,7 +927,7 @@ char *runepkg_util_expand_vars(const char *input) {
         if (res_len + 1 >= res_size) {
             void *temp;
             res_size *= 2;
-            temp = runepkg_secure_realloc(result, res_size);
+            temp = utility_secure_realloc(result, res_size);
             if (!temp) {
                 free(result);
                 return NULL;
@@ -1410,7 +1410,7 @@ int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_
     runepkg_util_create_dir_recursive(data_extract_dir, 0777);
 
     {
-        runepkg_deb_extract_opts_t opts;
+        utility_deb_extract_opts_t opts;
         runepkg_matter_status_t st;
         memset(&opts, 0, sizeof(opts));
         opts.sysroot         = extract_dir;
@@ -1418,9 +1418,9 @@ int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_
         opts.data_out_dir    = data_extract_dir;
         opts.max_total_bytes = (uint64_t)1024U * 1024U * 1024U; /* 1 GiB bomb guard */
 
-        st = runepkg_exomatter_extract_deb(deb_path, &opts);
+        st = utility_exomatter_extract_deb(deb_path, &opts);
         if (st != RUNEPKG_MATTER_OK) {
-            runepkg_util_error("Failed to extract .deb via runepkg_exomatter: %s\n", runepkg_matter_strerror(st));
+            runepkg_util_error("Failed to extract .deb via runepkg_exomatter: %s\n", utility_matter_strerror(st));
             runepkg_util_free_and_null(&control_extract_dir);
             runepkg_util_free_and_null(&data_extract_dir);
             return -1;
@@ -1440,7 +1440,7 @@ int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_
 static runepkg_matter_status_t create_tar_compressed(
     const char       *src_dir,
     const char       *out_archive_path,
-    runepkg_format_t  fmt
+    utility_format_t  fmt
 ) {
     char tmp_tar_path[PATH_MAX];
     int tar_fd;
@@ -1456,11 +1456,11 @@ static runepkg_matter_status_t create_tar_compressed(
     snprintf(tmp_tar_path, sizeof(tmp_tar_path), "%s.tmp.tar", out_archive_path);
 
     tar_fd = open(tmp_tar_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (tar_fd < 0) return runepkg_matter_errno_to_status(errno);
+    if (tar_fd < 0) return utility_matter_errno_to_status(errno);
 
-    runepkg_rawmatter_init_fd_stream(&tar_out_s, &tar_out_ctx, tar_fd, 1, 0);
-    status = runepkg_submatter_create_tar(src_dir, &tar_out_s, NULL);
-    runepkg_rawmatter_close(&tar_out_s);
+    utility_rawmatter_init_fd_stream(&tar_out_s, &tar_out_ctx, tar_fd, 1, 0);
+    status = utility_submatter_create_tar(src_dir, &tar_out_s, NULL);
+    utility_rawmatter_close(&tar_out_s);
 
     if (status != RUNEPKG_MATTER_OK) {
         unlink(tmp_tar_path);
@@ -1470,23 +1470,23 @@ static runepkg_matter_status_t create_tar_compressed(
     tar_fd = open(tmp_tar_path, O_RDONLY);
     if (tar_fd < 0) {
         unlink(tmp_tar_path);
-        return runepkg_matter_errno_to_status(errno);
+        return utility_matter_errno_to_status(errno);
     }
 
     out_fd = open(out_archive_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (out_fd < 0) {
         close(tar_fd);
         unlink(tmp_tar_path);
-        return runepkg_matter_errno_to_status(errno);
+        return utility_matter_errno_to_status(errno);
     }
 
-    runepkg_rawmatter_init_fd_stream(&tar_in_s, &tar_in_ctx, tar_fd, 1, 0);
-    runepkg_rawmatter_init_fd_stream(&comp_out_s, &comp_out_ctx, out_fd, 1, 0);
+    utility_rawmatter_init_fd_stream(&tar_in_s, &tar_in_ctx, tar_fd, 1, 0);
+    utility_rawmatter_init_fd_stream(&comp_out_s, &comp_out_ctx, out_fd, 1, 0);
 
-    status = runepkg_fluxmatter_compress_stream(&tar_in_s, &comp_out_s, fmt);
+    status = utility_fluxmatter_compress_stream(&tar_in_s, &comp_out_s, fmt);
 
-    runepkg_rawmatter_close(&tar_in_s);
-    runepkg_rawmatter_close(&comp_out_s);
+    utility_rawmatter_close(&tar_in_s);
+    utility_rawmatter_close(&comp_out_s);
     unlink(tmp_tar_path);
 
     return status;
@@ -1504,8 +1504,8 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     char *abs_output;
     const char *member_paths[3];
     runepkg_matter_status_t st;
-    runepkg_format_t control_fmt = RUNEPKG_FMT_GZIP;
-    runepkg_format_t data_fmt = RUNEPKG_FMT_XZ;
+    utility_format_t control_fmt = UTILITY_FMT_GZIP;
+    utility_format_t data_fmt = UTILITY_FMT_XZ;
 
     if (!source_dir || !output_deb) {
         runepkg_util_error("create_deb: NULL source_dir or output_deb.\n");
@@ -1557,30 +1557,30 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     fclose(f);
 
     /* Fallback to RAW if requested compression codec is not compiled in */
-    if (!runepkg_fluxmatter_has_codec(RUNEPKG_FMT_GZIP)) control_fmt = RUNEPKG_FMT_RAW;
-    if (!runepkg_fluxmatter_has_codec(RUNEPKG_FMT_XZ)) {
-        data_fmt = runepkg_fluxmatter_has_codec(RUNEPKG_FMT_GZIP) ? RUNEPKG_FMT_GZIP : RUNEPKG_FMT_RAW;
+    if (!utility_fluxmatter_has_codec(UTILITY_FMT_GZIP)) control_fmt = UTILITY_FMT_RAW;
+    if (!utility_fluxmatter_has_codec(UTILITY_FMT_XZ)) {
+        data_fmt = utility_fluxmatter_has_codec(UTILITY_FMT_GZIP) ? UTILITY_FMT_GZIP : UTILITY_FMT_RAW;
     }
 
     /* 2. Create control.tar.gz (or control.tar) */
     control_tar = runepkg_util_concat_path(abs_source,
-        (control_fmt == RUNEPKG_FMT_GZIP) ? "control.tar.gz" : "control.tar");
+        (control_fmt == UTILITY_FMT_GZIP) ? "control.tar.gz" : "control.tar");
 
     st = create_tar_compressed(control_dir, control_tar, control_fmt);
     if (st != RUNEPKG_MATTER_OK) {
-        runepkg_util_error("Failed to create %s: %s\n", control_tar, runepkg_matter_strerror(st));
+        runepkg_util_error("Failed to create %s: %s\n", control_tar, utility_matter_strerror(st));
         free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(abs_source);
         return -1;
     }
 
     /* 3. Create data.tar.xz (or data.tar.gz / data.tar) */
     data_tar = runepkg_util_concat_path(abs_source,
-        (data_fmt == RUNEPKG_FMT_XZ) ? "data.tar.xz" :
-        (data_fmt == RUNEPKG_FMT_GZIP) ? "data.tar.gz" : "data.tar");
+        (data_fmt == UTILITY_FMT_XZ) ? "data.tar.xz" :
+        (data_fmt == UTILITY_FMT_GZIP) ? "data.tar.gz" : "data.tar");
 
     st = create_tar_compressed(data_dir, data_tar, data_fmt);
     if (st != RUNEPKG_MATTER_OK) {
-        runepkg_util_error("Failed to create %s: %s\n", data_tar, runepkg_matter_strerror(st));
+        runepkg_util_error("Failed to create %s: %s\n", data_tar, utility_matter_strerror(st));
         free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_source);
         return -1;
     }
@@ -1592,9 +1592,9 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     member_paths[1] = control_tar;
     member_paths[2] = data_tar;
 
-    st = runepkg_darkmatter_create_ar(abs_output, member_paths, 3);
+    st = utility_darkmatter_create_ar(abs_output, member_paths, 3);
     if (st != RUNEPKG_MATTER_OK) {
-        runepkg_util_error("Failed to assemble %s: %s\n", abs_output, runepkg_matter_strerror(st));
+        runepkg_util_error("Failed to assemble %s: %s\n", abs_output, utility_matter_strerror(st));
         free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_output); free(abs_source);
         return -1;
     }
@@ -2063,4 +2063,54 @@ int runepkg_util_canonicalize_usrmerge_path(const char *in_path, char *out_buf, 
     }
 
     return 0;
+}
+
+
+/* --- UTILITY ALIAS SYMBOLS --- */
+char *utility_secure_strcpy(char *dest, size_t dest_size, const char *src) {
+    return runepkg_util_safe_strncpy(dest, src, dest_size);
+}
+void utility_secure_free(void **ptr, size_t sz) {
+    (void)sz;
+    if (ptr && *ptr) { free(*ptr); *ptr = NULL; }
+}
+void *utility_secure_malloc(size_t size) {
+    if (size == 0) return NULL;
+    return calloc(1, size);
+}
+void *utility_secure_calloc(size_t num, size_t size) {
+    if (num == 0 || size == 0) return NULL;
+    return calloc(num, size);
+}
+void *utility_secure_realloc(void *ptr, size_t size) {
+    if (size == 0) { if (ptr) free(ptr); return NULL; }
+    return realloc(ptr, size);
+}
+char *utility_secure_strdup(const char *s) {
+    if (!s) return NULL;
+    return strdup(s);
+}
+char *utility_secure_strndup(const char *s, size_t max_len) {
+    size_t len; char *dup;
+    if (!s) return NULL;
+    len = strlen(s); if (len > max_len) len = max_len;
+    dup = (char *)malloc(len + 1); if (!dup) return NULL;
+    memcpy(dup, s, len); dup[len] = '\0';
+    return dup;
+}
+char *utility_secure_path_concat(const char *dir, const char *file) {
+    size_t len;
+    char *res;
+    int needs_slash;
+    if (!dir && !file) return NULL;
+    if (!dir) return strdup(file);
+    if (!file) return strdup(dir);
+
+    needs_slash = (dir[0] != '\0' && dir[strlen(dir) - 1] != '/');
+    len = strlen(dir) + strlen(file) + (needs_slash ? 2 : 1);
+    res = (char *)malloc(len);
+    if (!res) return NULL;
+
+    snprintf(res, len, "%s%s%s", dir, needs_slash ? "/" : "", file);
+    return res;
 }

@@ -735,3 +735,6 @@ void runepkg_host_free_package_list(HostPackageInfo **packages, int count) {
     }
     free(packages);
 }
+const char *utility_host_get_arch(void) {
+    return runepkg_host_get_architecture();
+}

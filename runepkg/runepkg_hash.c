@@ -122,13 +122,13 @@ void runepkg_hash_free_package_info(PkgInfo *pkg_info) {
 
 runepkg_hash_table_t* runepkg_hash_create_table(size_t initial_size) {
     runepkg_hash_table_t *table;
-    runepkg_error_t err = runepkg_validate_size(initial_size, 1000000, "hash table size");
+    utility_error_t err = utility_validate_size(initial_size, 1000000, "hash table size");
     if (err != RUNEPKG_SUCCESS) {
-        runepkg_util_error("Invalid hash table size: %s\n", runepkg_error_string(err));
+        runepkg_util_error("Invalid hash table size: %s\n", utility_error_string(err));
         return NULL;
     }
 
-    table = runepkg_secure_malloc(sizeof(runepkg_hash_table_t));
+    table = utility_secure_malloc(sizeof(runepkg_hash_table_t));
     if (!table) {
         runepkg_util_error("Failed to allocate memory for hash table structure.\n");
         return NULL;
@@ -139,14 +139,14 @@ runepkg_hash_table_t* runepkg_hash_create_table(size_t initial_size) {
     }
     initial_size = find_next_prime(initial_size);
 
-    table->buckets = runepkg_secure_calloc(initial_size, sizeof(runepkg_hash_node_t*));
+    table->buckets = utility_secure_calloc(initial_size, sizeof(runepkg_hash_node_t*));
     if (!table->buckets) {
         runepkg_util_error("Failed to allocate memory for hash table buckets.\n");
         runepkg_secure_free((void**)&table, sizeof(runepkg_hash_table_t));
         return NULL;
     }
 
-    table->provides_buckets = runepkg_secure_calloc(initial_size, sizeof(runepkg_provides_node_t*));
+    table->provides_buckets = utility_secure_calloc(initial_size, sizeof(runepkg_provides_node_t*));
     if (!table->provides_buckets) {
         runepkg_secure_free((void**)&table->buckets, initial_size * sizeof(runepkg_hash_node_t*));
         runepkg_secure_free((void**)&table, sizeof(runepkg_hash_table_t));
@@ -188,9 +188,9 @@ static void add_to_provides_map(runepkg_hash_table_t *table, runepkg_hash_node_t
     while (token) {
         char *trimmed = runepkg_util_trim_whitespace(token);
         size_t name_len = strcspn(trimmed, " (");
-        char *vname = runepkg_secure_strndup(trimmed, name_len);
+        char *vname = utility_secure_strndup(trimmed, name_len);
         unsigned int index = hash_function(vname, table->provides_size);
-        runepkg_provides_node_t *pnode = runepkg_secure_malloc(sizeof(runepkg_provides_node_t));
+        runepkg_provides_node_t *pnode = utility_secure_malloc(sizeof(runepkg_provides_node_t));
         pnode->virtual_name = vname;
         pnode->provider = node;
         pnode->next = table->provides_buckets[index];
@@ -210,7 +210,7 @@ static void remove_from_provides_map(runepkg_hash_table_t *table, runepkg_hash_n
     while (token) {
         char *trimmed = runepkg_util_trim_whitespace(token);
         size_t name_len = strcspn(trimmed, " (");
-        char *vname = runepkg_secure_strndup(trimmed, name_len);
+        char *vname = utility_secure_strndup(trimmed, name_len);
         unsigned int index = hash_function(vname, table->provides_size);
         runepkg_provides_node_t *curr = table->provides_buckets[index];
         runepkg_provides_node_t *prev = NULL;
@@ -244,7 +244,7 @@ static void cleanup_dummy_provides(runepkg_hash_table_t *table, const char *prov
 
         trimmed = runepkg_util_trim_whitespace(token);
         name_len = strcspn(trimmed, " (");
-        vname = runepkg_secure_strndup(trimmed, name_len);
+        vname = utility_secure_strndup(trimmed, name_len);
 
         if (vname && vname[0] != '\0') {
             PkgInfo *info;
@@ -270,7 +270,7 @@ static void inject_dummy_provides(runepkg_hash_table_t *table, const PkgInfo *pk
     while (token) {
         char *trimmed = runepkg_util_trim_whitespace(token);
         size_t name_len = strcspn(trimmed, " (");
-        char *vname = runepkg_secure_strndup(trimmed, name_len);
+        char *vname = utility_secure_strndup(trimmed, name_len);
 
         /* Only inject if it doesn't exist as a real package or dummy already */
         if (vname && vname[0] != '\0' && !runepkg_hash_search(table, vname)) {
@@ -323,50 +323,50 @@ int runepkg_hash_add_package(runepkg_hash_table_t *table, const PkgInfo *pkg_inf
                 remove_from_provides_map(table, curr);
                 runepkg_hash_free_package_info(&curr->data);
 
-                curr->data.package_name = pkg_info->package_name ? runepkg_secure_strdup(pkg_info->package_name) : NULL;
-                curr->data.version = pkg_info->version ? runepkg_secure_strdup(pkg_info->version) : NULL;
-                curr->data.architecture = pkg_info->architecture ? runepkg_secure_strdup(pkg_info->architecture) : NULL;
-                curr->data.maintainer = pkg_info->maintainer ? runepkg_secure_strdup(pkg_info->maintainer) : NULL;
-                curr->data.description = pkg_info->description ? runepkg_secure_strdup(pkg_info->description) : NULL;
-                curr->data.depends = pkg_info->depends ? runepkg_secure_strdup(pkg_info->depends) : NULL;
-                curr->data.pre_depends = pkg_info->pre_depends ? runepkg_secure_strdup(pkg_info->pre_depends) : NULL;
-                curr->data.provides = pkg_info->provides ? runepkg_secure_strdup(pkg_info->provides) : NULL;
-                curr->data.build_depends = pkg_info->build_depends ? runepkg_secure_strdup(pkg_info->build_depends) : NULL;
-                curr->data.build_depends_indep = pkg_info->build_depends_indep ? runepkg_secure_strdup(pkg_info->build_depends_indep) : NULL;
-                curr->data.build_depends_arch = pkg_info->build_depends_arch ? runepkg_secure_strdup(pkg_info->build_depends_arch) : NULL;
-                curr->data.conflicts = pkg_info->conflicts ? runepkg_secure_strdup(pkg_info->conflicts) : NULL;
-                curr->data.breaks = pkg_info->breaks ? runepkg_secure_strdup(pkg_info->breaks) : NULL;
-                curr->data.recommends = pkg_info->recommends ? runepkg_secure_strdup(pkg_info->recommends) : NULL;
-                curr->data.suggests = pkg_info->suggests ? runepkg_secure_strdup(pkg_info->suggests) : NULL;
-                curr->data.installed_size = pkg_info->installed_size ? runepkg_secure_strdup(pkg_info->installed_size) : NULL;
-                curr->data.section = pkg_info->section ? runepkg_secure_strdup(pkg_info->section) : NULL;
-                curr->data.priority = pkg_info->priority ? runepkg_secure_strdup(pkg_info->priority) : NULL;
-                curr->data.homepage = pkg_info->homepage ? runepkg_secure_strdup(pkg_info->homepage) : NULL;
-                curr->data.filename = pkg_info->filename ? runepkg_secure_strdup(pkg_info->filename) : NULL;
-                curr->data.multi_arch = pkg_info->multi_arch ? runepkg_secure_strdup(pkg_info->multi_arch) : NULL;
-                curr->data.source_name = pkg_info->source_name ? runepkg_secure_strdup(pkg_info->source_name) : NULL;
-                curr->data.preinst = pkg_info->preinst ? runepkg_secure_strdup(pkg_info->preinst) : NULL;
-                curr->data.postinst = pkg_info->postinst ? runepkg_secure_strdup(pkg_info->postinst) : NULL;
-                curr->data.prerm = pkg_info->prerm ? runepkg_secure_strdup(pkg_info->prerm) : NULL;
-                curr->data.postrm = pkg_info->postrm ? runepkg_secure_strdup(pkg_info->postrm) : NULL;
+                curr->data.package_name = pkg_info->package_name ? utility_secure_strdup(pkg_info->package_name) : NULL;
+                curr->data.version = pkg_info->version ? utility_secure_strdup(pkg_info->version) : NULL;
+                curr->data.architecture = pkg_info->architecture ? utility_secure_strdup(pkg_info->architecture) : NULL;
+                curr->data.maintainer = pkg_info->maintainer ? utility_secure_strdup(pkg_info->maintainer) : NULL;
+                curr->data.description = pkg_info->description ? utility_secure_strdup(pkg_info->description) : NULL;
+                curr->data.depends = pkg_info->depends ? utility_secure_strdup(pkg_info->depends) : NULL;
+                curr->data.pre_depends = pkg_info->pre_depends ? utility_secure_strdup(pkg_info->pre_depends) : NULL;
+                curr->data.provides = pkg_info->provides ? utility_secure_strdup(pkg_info->provides) : NULL;
+                curr->data.build_depends = pkg_info->build_depends ? utility_secure_strdup(pkg_info->build_depends) : NULL;
+                curr->data.build_depends_indep = pkg_info->build_depends_indep ? utility_secure_strdup(pkg_info->build_depends_indep) : NULL;
+                curr->data.build_depends_arch = pkg_info->build_depends_arch ? utility_secure_strdup(pkg_info->build_depends_arch) : NULL;
+                curr->data.conflicts = pkg_info->conflicts ? utility_secure_strdup(pkg_info->conflicts) : NULL;
+                curr->data.breaks = pkg_info->breaks ? utility_secure_strdup(pkg_info->breaks) : NULL;
+                curr->data.recommends = pkg_info->recommends ? utility_secure_strdup(pkg_info->recommends) : NULL;
+                curr->data.suggests = pkg_info->suggests ? utility_secure_strdup(pkg_info->suggests) : NULL;
+                curr->data.installed_size = pkg_info->installed_size ? utility_secure_strdup(pkg_info->installed_size) : NULL;
+                curr->data.section = pkg_info->section ? utility_secure_strdup(pkg_info->section) : NULL;
+                curr->data.priority = pkg_info->priority ? utility_secure_strdup(pkg_info->priority) : NULL;
+                curr->data.homepage = pkg_info->homepage ? utility_secure_strdup(pkg_info->homepage) : NULL;
+                curr->data.filename = pkg_info->filename ? utility_secure_strdup(pkg_info->filename) : NULL;
+                curr->data.multi_arch = pkg_info->multi_arch ? utility_secure_strdup(pkg_info->multi_arch) : NULL;
+                curr->data.source_name = pkg_info->source_name ? utility_secure_strdup(pkg_info->source_name) : NULL;
+                curr->data.preinst = pkg_info->preinst ? utility_secure_strdup(pkg_info->preinst) : NULL;
+                curr->data.postinst = pkg_info->postinst ? utility_secure_strdup(pkg_info->postinst) : NULL;
+                curr->data.prerm = pkg_info->prerm ? utility_secure_strdup(pkg_info->prerm) : NULL;
+                curr->data.postrm = pkg_info->postrm ? utility_secure_strdup(pkg_info->postrm) : NULL;
                 curr->data.md5_verified = pkg_info->md5_verified;
-                curr->data.control_dir_path = pkg_info->control_dir_path ? runepkg_secure_strdup(pkg_info->control_dir_path) : NULL;
-                curr->data.data_dir_path = pkg_info->data_dir_path ? runepkg_secure_strdup(pkg_info->data_dir_path) : NULL;
-                curr->data.extraction_workspace_path = pkg_info->extraction_workspace_path ? runepkg_secure_strdup(pkg_info->extraction_workspace_path) : NULL;
+                curr->data.control_dir_path = pkg_info->control_dir_path ? utility_secure_strdup(pkg_info->control_dir_path) : NULL;
+                curr->data.data_dir_path = pkg_info->data_dir_path ? utility_secure_strdup(pkg_info->data_dir_path) : NULL;
+                curr->data.extraction_workspace_path = pkg_info->extraction_workspace_path ? utility_secure_strdup(pkg_info->extraction_workspace_path) : NULL;
 
                 if (pkg_info->file_list && pkg_info->file_count > 0) {
-                    runepkg_error_t err = runepkg_validate_file_count(pkg_info->file_count);
+                    utility_error_t err = utility_validate_file_count(pkg_info->file_count);
                     if (err != RUNEPKG_SUCCESS) {
-                        runepkg_util_error("Invalid file count: %s\n", runepkg_error_string(err));
+                        runepkg_util_error("Invalid file count: %s\n", utility_error_string(err));
                         curr->data.file_list = NULL;
                         curr->data.file_count = 0;
                     } else {
-                        curr->data.file_list = runepkg_secure_malloc(pkg_info->file_count * sizeof(char*));
+                        curr->data.file_list = utility_secure_malloc(pkg_info->file_count * sizeof(char*));
                         if (curr->data.file_list) {
                             int i;
                             curr->data.file_count = pkg_info->file_count;
                             for (i = 0; i < pkg_info->file_count; i++) {
-                                curr->data.file_list[i] = pkg_info->file_list[i] ? runepkg_secure_strdup(pkg_info->file_list[i]) : NULL;
+                                curr->data.file_list[i] = pkg_info->file_list[i] ? utility_secure_strdup(pkg_info->file_list[i]) : NULL;
                             }
                         } else {
                             curr->data.file_count = 0;
@@ -393,7 +393,7 @@ int runepkg_hash_add_package(runepkg_hash_table_t *table, const PkgInfo *pkg_inf
         }
     }
 
-    new_node = runepkg_secure_malloc(sizeof(runepkg_hash_node_t));
+    new_node = utility_secure_malloc(sizeof(runepkg_hash_node_t));
     if (!new_node) {
         runepkg_util_error("Failed to allocate memory for new hash table node.\n");
         return -1;
@@ -401,50 +401,50 @@ int runepkg_hash_add_package(runepkg_hash_table_t *table, const PkgInfo *pkg_inf
 
     memset(&new_node->data, 0, sizeof(PkgInfo));
 
-    new_node->data.package_name = pkg_info->package_name ? runepkg_secure_strdup(pkg_info->package_name) : NULL;
-    new_node->data.version = pkg_info->version ? runepkg_secure_strdup(pkg_info->version) : NULL;
-    new_node->data.architecture = pkg_info->architecture ? runepkg_secure_strdup(pkg_info->architecture) : NULL;
-    new_node->data.maintainer = pkg_info->maintainer ? runepkg_secure_strdup(pkg_info->maintainer) : NULL;
-    new_node->data.description = pkg_info->description ? runepkg_secure_strdup(pkg_info->description) : NULL;
-    new_node->data.depends = pkg_info->depends ? runepkg_secure_strdup(pkg_info->depends) : NULL;
-    new_node->data.pre_depends = pkg_info->pre_depends ? runepkg_secure_strdup(pkg_info->pre_depends) : NULL;
-    new_node->data.provides = pkg_info->provides ? runepkg_secure_strdup(pkg_info->provides) : NULL;
-    new_node->data.build_depends = pkg_info->build_depends ? runepkg_secure_strdup(pkg_info->build_depends) : NULL;
-    new_node->data.build_depends_indep = pkg_info->build_depends_indep ? runepkg_secure_strdup(pkg_info->build_depends_indep) : NULL;
-    new_node->data.build_depends_arch = pkg_info->build_depends_arch ? runepkg_secure_strdup(pkg_info->build_depends_arch) : NULL;
-    new_node->data.conflicts = pkg_info->conflicts ? runepkg_secure_strdup(pkg_info->conflicts) : NULL;
-    new_node->data.breaks = pkg_info->breaks ? runepkg_secure_strdup(pkg_info->breaks) : NULL;
-    new_node->data.recommends = pkg_info->recommends ? runepkg_secure_strdup(pkg_info->recommends) : NULL;
-    new_node->data.suggests = pkg_info->suggests ? runepkg_secure_strdup(pkg_info->suggests) : NULL;
-    new_node->data.installed_size = pkg_info->installed_size ? runepkg_secure_strdup(pkg_info->installed_size) : NULL;
-    new_node->data.section = pkg_info->section ? runepkg_secure_strdup(pkg_info->section) : NULL;
-    new_node->data.priority = pkg_info->priority ? runepkg_secure_strdup(pkg_info->priority) : NULL;
-    new_node->data.homepage = pkg_info->homepage ? runepkg_secure_strdup(pkg_info->homepage) : NULL;
-    new_node->data.filename = pkg_info->filename ? runepkg_secure_strdup(pkg_info->filename) : NULL;
-    new_node->data.multi_arch = pkg_info->multi_arch ? runepkg_secure_strdup(pkg_info->multi_arch) : NULL;
-    new_node->data.source_name = pkg_info->source_name ? runepkg_secure_strdup(pkg_info->source_name) : NULL;
-    new_node->data.preinst = pkg_info->preinst ? runepkg_secure_strdup(pkg_info->preinst) : NULL;
-    new_node->data.postinst = pkg_info->postinst ? runepkg_secure_strdup(pkg_info->postinst) : NULL;
-    new_node->data.prerm = pkg_info->prerm ? runepkg_secure_strdup(pkg_info->prerm) : NULL;
-    new_node->data.postrm = pkg_info->postrm ? runepkg_secure_strdup(pkg_info->postrm) : NULL;
+    new_node->data.package_name = pkg_info->package_name ? utility_secure_strdup(pkg_info->package_name) : NULL;
+    new_node->data.version = pkg_info->version ? utility_secure_strdup(pkg_info->version) : NULL;
+    new_node->data.architecture = pkg_info->architecture ? utility_secure_strdup(pkg_info->architecture) : NULL;
+    new_node->data.maintainer = pkg_info->maintainer ? utility_secure_strdup(pkg_info->maintainer) : NULL;
+    new_node->data.description = pkg_info->description ? utility_secure_strdup(pkg_info->description) : NULL;
+    new_node->data.depends = pkg_info->depends ? utility_secure_strdup(pkg_info->depends) : NULL;
+    new_node->data.pre_depends = pkg_info->pre_depends ? utility_secure_strdup(pkg_info->pre_depends) : NULL;
+    new_node->data.provides = pkg_info->provides ? utility_secure_strdup(pkg_info->provides) : NULL;
+    new_node->data.build_depends = pkg_info->build_depends ? utility_secure_strdup(pkg_info->build_depends) : NULL;
+    new_node->data.build_depends_indep = pkg_info->build_depends_indep ? utility_secure_strdup(pkg_info->build_depends_indep) : NULL;
+    new_node->data.build_depends_arch = pkg_info->build_depends_arch ? utility_secure_strdup(pkg_info->build_depends_arch) : NULL;
+    new_node->data.conflicts = pkg_info->conflicts ? utility_secure_strdup(pkg_info->conflicts) : NULL;
+    new_node->data.breaks = pkg_info->breaks ? utility_secure_strdup(pkg_info->breaks) : NULL;
+    new_node->data.recommends = pkg_info->recommends ? utility_secure_strdup(pkg_info->recommends) : NULL;
+    new_node->data.suggests = pkg_info->suggests ? utility_secure_strdup(pkg_info->suggests) : NULL;
+    new_node->data.installed_size = pkg_info->installed_size ? utility_secure_strdup(pkg_info->installed_size) : NULL;
+    new_node->data.section = pkg_info->section ? utility_secure_strdup(pkg_info->section) : NULL;
+    new_node->data.priority = pkg_info->priority ? utility_secure_strdup(pkg_info->priority) : NULL;
+    new_node->data.homepage = pkg_info->homepage ? utility_secure_strdup(pkg_info->homepage) : NULL;
+    new_node->data.filename = pkg_info->filename ? utility_secure_strdup(pkg_info->filename) : NULL;
+    new_node->data.multi_arch = pkg_info->multi_arch ? utility_secure_strdup(pkg_info->multi_arch) : NULL;
+    new_node->data.source_name = pkg_info->source_name ? utility_secure_strdup(pkg_info->source_name) : NULL;
+    new_node->data.preinst = pkg_info->preinst ? utility_secure_strdup(pkg_info->preinst) : NULL;
+    new_node->data.postinst = pkg_info->postinst ? utility_secure_strdup(pkg_info->postinst) : NULL;
+    new_node->data.prerm = pkg_info->prerm ? utility_secure_strdup(pkg_info->prerm) : NULL;
+    new_node->data.postrm = pkg_info->postrm ? utility_secure_strdup(pkg_info->postrm) : NULL;
     new_node->data.md5_verified = pkg_info->md5_verified;
-    new_node->data.control_dir_path = pkg_info->control_dir_path ? runepkg_secure_strdup(pkg_info->control_dir_path) : NULL;
-    new_node->data.data_dir_path = pkg_info->data_dir_path ? runepkg_secure_strdup(pkg_info->data_dir_path) : NULL;
-    new_node->data.extraction_workspace_path = pkg_info->extraction_workspace_path ? runepkg_secure_strdup(pkg_info->extraction_workspace_path) : NULL;
+    new_node->data.control_dir_path = pkg_info->control_dir_path ? utility_secure_strdup(pkg_info->control_dir_path) : NULL;
+    new_node->data.data_dir_path = pkg_info->data_dir_path ? utility_secure_strdup(pkg_info->data_dir_path) : NULL;
+    new_node->data.extraction_workspace_path = pkg_info->extraction_workspace_path ? utility_secure_strdup(pkg_info->extraction_workspace_path) : NULL;
 
     if (pkg_info->file_list && pkg_info->file_count > 0) {
-        runepkg_error_t err = runepkg_validate_file_count(pkg_info->file_count);
+        utility_error_t err = utility_validate_file_count(pkg_info->file_count);
         if (err != RUNEPKG_SUCCESS) {
-            runepkg_util_error("Invalid file count: %s\n", runepkg_error_string(err));
+            runepkg_util_error("Invalid file count: %s\n", utility_error_string(err));
             new_node->data.file_list = NULL;
             new_node->data.file_count = 0;
         } else {
-            new_node->data.file_list = runepkg_secure_malloc(pkg_info->file_count * sizeof(char*));
+            new_node->data.file_list = utility_secure_malloc(pkg_info->file_count * sizeof(char*));
             if (new_node->data.file_list) {
                 int i;
                 new_node->data.file_count = pkg_info->file_count;
                 for (i = 0; i < pkg_info->file_count; i++) {
-                    new_node->data.file_list[i] = pkg_info->file_list[i] ? runepkg_secure_strdup(pkg_info->file_list[i]) : NULL;
+                    new_node->data.file_list[i] = pkg_info->file_list[i] ? utility_secure_strdup(pkg_info->file_list[i]) : NULL;
                 }
             } else {
                 new_node->data.file_count = 0;
@@ -486,13 +486,13 @@ static int resize_hash_table(runepkg_hash_table_t *table, size_t new_size) {
 
     if (new_size == table->size) return 0;
 
-    new_buckets = runepkg_secure_calloc(new_size, sizeof(runepkg_hash_node_t*));
+    new_buckets = utility_secure_calloc(new_size, sizeof(runepkg_hash_node_t*));
     if (!new_buckets) {
         runepkg_util_error("Failed to allocate memory for hash table resize.\n");
         return -1;
     }
 
-    new_provides = runepkg_secure_calloc(new_size, sizeof(runepkg_provides_node_t*));
+    new_provides = utility_secure_calloc(new_size, sizeof(runepkg_provides_node_t*));
     if (!new_provides) {
         free(new_buckets);
         runepkg_util_error("Failed to allocate memory for provides map resize.\n");

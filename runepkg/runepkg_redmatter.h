@@ -1,58 +1,14 @@
-/******************************************************************************
-- Filename:    runepkg_redmatter.h
-- Author:      <michkochris@gmail.com>
-- Date:        2026-11-28
-- Description: Emergency host/sysroot repair engine diagnosing broken/looping symlinks and corrupted dpkg status stanzas
-- LICENSE:     GPLv3
--
-- GPLv3 is the platinum shield of open source software and freedom.
-- Turning code into a permanent public asset that protects builders and users
-- from patent warfare and locked-down hardware.
--
- ******************************************************************************/
-
 #ifndef RUNEPKG_REDMATTER_H
 #define RUNEPKG_REDMATTER_H
 
-#include "runepkg_matter.h"
+#include "utility_redmatter.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-typedef struct {
-    int total_symlinks;
-    int broken_symlinks;
-    int looping_symlinks;
-    int jail_escapes;
-    int dpkg_status_present;
-    int dpkg_status_repaired;
-} runepkg_redmatter_report_t;
-
-/*
- * Recursively scans sysroot for broken, looping, or jail-escaping symlinks
- * using runepkg_truematter_readlink_f (zero external find/readlink shellouts).
- */
-runepkg_matter_status_t runepkg_redmatter_scan_symlinks(
-    const char                 *sysroot,
-    runepkg_redmatter_report_t *out_report,
-    runepkg_matter_journal_fn   journal_fn,
-    void                       *journal_ctx
-);
-
-/*
- * Audits <sysroot>/var/lib/dpkg/status for truncated or missing-Package-header
- * stanzas; if repair != 0, atomically rewrites a clean status file (backing up
- * the original to status.redmatter.bak) and ensures /var/lib/dpkg/info exists.
- */
-runepkg_matter_status_t runepkg_redmatter_audit_dpkg_status(
-    const char                 *sysroot,
-    int                         repair,
-    runepkg_redmatter_report_t *out_report
-);
-
-#ifdef __cplusplus
-}
-#endif
+#define runepkg_redmatter_purge utility_redmatter_purge
+#define runepkg_redmatter_plunger utility_redmatter_plunger
+#define runepkg_redmatter_validate_deb_meta utility_redmatter_validate_deb_meta
+#define runepkg_redmatter_validate_payload utility_redmatter_validate_payload
+#define runepkg_redmatter_assert_boundary utility_redmatter_assert_boundary
+#define runepkg_redmatter_shield_check utility_redmatter_shield_check
+#define runepkg_redmatter_probe_environment utility_redmatter_probe_environment
 
 #endif /* RUNEPKG_REDMATTER_H */

@@ -24,7 +24,7 @@
 #include "runepkg_handle.h"
 #include "runepkg_digest.h"
 #include "runepkg_host.h"
-#include "runepkg_antimatter.h"
+#include "utility_antimatter.h"
 #include "runepkg_psychic.h"
 
 #ifdef ENABLE_CPP_FFI
@@ -933,7 +933,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         const char *expected_arch = g_target_arch ? g_target_arch : "amd64";
 
         /* Pre-flight low-level architecture control check */
-        if (runepkg_antimatter_validate_deb_meta(exec_mode, expected_arch, pkg_info.architecture) != RUNEPKG_DECON_OK) {
+        if (utility_antimatter_validate_deb_meta(exec_mode, expected_arch, pkg_info.architecture) != RUNEPKG_DECON_OK) {
             fprintf(stderr, "\033[1;31mError:\033[0m Cannot install foreign package '%s' (Architecture: %s) in host mode.\n",
                     pkg_info.package_name ? pkg_info.package_name : deb_file_path,
                     pkg_info.architecture ? pkg_info.architecture : "unknown");
@@ -944,14 +944,14 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         }
 
         /* Matryoshka Core Shield Check: Gated glibc runtime mutations on live host root */
-        if (runepkg_antimatter_shield_check(g_system_install_root, pkg_info.package_name, g_force_mode) != RUNEPKG_DECON_OK) {
+        if (utility_antimatter_shield_check(g_system_install_root, pkg_info.package_name, g_force_mode) != RUNEPKG_DECON_OK) {
             runepkg_pack_cleanup_extraction_workspace(&pkg_info);
             runepkg_pack_free_package_info(&pkg_info);
             return -1;
         }
 
         /* Pre-flight host core infrastructure check */
-        if (runepkg_defensive_check_critical_host_package(pkg_info.package_name, g_system_install_root) != RUNEPKG_SUCCESS) {
+        if (utility_defensive_check_critical_host_package(pkg_info.package_name, g_system_install_root) != RUNEPKG_SUCCESS) {
             fprintf(stderr, "\033[1;31m[defensive error]\033[0m Refusing to extract core host infrastructure package '%s' directly onto host /\n",
                     pkg_info.package_name ? pkg_info.package_name : deb_file_path);
             fprintf(stderr, "Host glibc and core system packages (libc6, dpkg, apt, systemd) are shielded on live host.\n");
@@ -965,7 +965,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         {
             char conflict_err[512];
             memset(conflict_err, 0, sizeof(conflict_err));
-            if (runepkg_defensive_validate_conflicts(pkg_info.package_name, pkg_info.version, conflict_err, sizeof(conflict_err)) != RUNEPKG_SUCCESS) {
+            if (utility_defensive_validate_conflicts(pkg_info.package_name, pkg_info.version, conflict_err, sizeof(conflict_err)) != RUNEPKG_SUCCESS) {
                 if (!g_force_mode) {
                     fprintf(stderr, "\033[1;31m[conflict]\033[0m %s. Use -f/--force to override.\n",
                             conflict_err[0] ? conflict_err : "Unresolvable package conflict");
@@ -1345,7 +1345,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                 dst_path = runepkg_util_concat_path(g_system_install_root ? g_system_install_root : "/", rel);
 
                 /* Boundary check on destination path */
-                if (runepkg_antimatter_assert_boundary(g_system_install_root ? g_system_install_root : "/", dst_path, NULL) != RUNEPKG_DECON_OK) {
+                if (utility_antimatter_assert_boundary(g_system_install_root ? g_system_install_root : "/", dst_path, NULL) != RUNEPKG_DECON_OK) {
                     fprintf(stderr, "\033[1;31mError:\033[0m Path boundary violation detected for file '%s'\n", rel);
                     runepkg_util_free_and_null(&src_path);
                     runepkg_util_free_and_null(&dst_path);
@@ -1361,7 +1361,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                         bytes_read = fread(header_buf, 1, sizeof(header_buf), f);
                         fclose(f);
                         if (bytes_read > 20) {
-                            if (runepkg_antimatter_validate_payload(exec_mode, header_buf, (unsigned long)bytes_read) != RUNEPKG_DECON_OK) {
+                            if (utility_antimatter_validate_payload(exec_mode, header_buf, (unsigned long)bytes_read) != RUNEPKG_DECON_OK) {
                                 fprintf(stderr, "\033[1;31mError:\033[0m Foreign binary payload detected in '%s' (%s). Aborting installation.\n",
                                         pkg_info.package_name ? pkg_info.package_name : "package", rel);
                                 runepkg_util_free_and_null(&src_path);

@@ -14,6 +14,9 @@
 #ifndef RUNEPKG_UTIL_H
 #define RUNEPKG_UTIL_H
 
+#include "utility_utilities.h"
+#include "utility_defensive.h"
+
 #include "runepkg_portable.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,18 +39,9 @@ bool runepkg_util_confirm(const char *prompt);
 
 /* --- Logging Functions --- */
 
-/**
- * @brief Logging function for verbose output
- */
-void runepkg_util_log_verbose(const char *format, ...);
-
-/* Maintain compatibility: map old name to the single implementation */
-#define runepkg_log_verbose runepkg_util_log_verbose
-
-/**
- * @brief Logging function for debug output
- */
-void runepkg_util_log_debug(const char *format, ...);
+#define runepkg_util_log_verbose utility_util_log_verbose
+#define runepkg_util_log_debug utility_util_log_debug
+#define runepkg_util_format_size utility_util_format_size
 
 /**
  * @brief Prints error messages with formatting support
@@ -113,14 +107,6 @@ int runepkg_util_compare_versions(const char *v1, const char *v2);
  * @return 1 if satisfied, 0 if not, -1 on error.
  */
 int runepkg_util_check_version_constraint(const char *installed_version, const char *constraint);
-
-/* --- Dependency Struct --- */
-
-typedef struct {
-    char *package;
-    char *qualifier;   /* "any", "native", "<arch>", or NULL if unqualified */
-    char *constraint;  /* e.g., ">= 2.15" or NULL if no constraint */
-} Dependency;
 
 /* --- Dependency Parsing --- */
 

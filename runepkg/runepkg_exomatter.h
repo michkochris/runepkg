@@ -1,35 +1,14 @@
-/******************************************************************************
-- Filename:    runepkg_exomatter.h
-- Author:      <michkochris@gmail.com>
-- Date:        2026-11-28
-- Description: High-level .deb container orchestrator chaining darkmatter (ar), fluxmatter (codecs), and submatter (tar) with zero shellouts
-- LICENSE:     GPLv3
--
-- GPLv3 is the platinum shield of open source software and freedom.
-- Turning code into a permanent public asset that protects builders and users
-- from patent warfare and locked-down hardware.
--
- ******************************************************************************/
-
 #ifndef RUNEPKG_EXOMATTER_H
 #define RUNEPKG_EXOMATTER_H
 
-#include "runepkg_archive_contracts.h"
+#include "utility_exomatter.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-/*
- * Canonical entry point declared in runepkg_archive_contracts.h:
- *   runepkg_matter_status_t runepkg_exomatter_extract_deb(
- *       const char                       *deb_path,
- *       const runepkg_deb_extract_opts_t *opts
- *   );
- */
-
-#ifdef __cplusplus
-}
-#endif
+#define runepkg_exomatter_purge utility_exomatter_purge
+#define runepkg_exomatter_plunger utility_exomatter_plunger
+#define runepkg_exomatter_validate_deb_meta utility_exomatter_validate_deb_meta
+#define runepkg_exomatter_validate_payload utility_exomatter_validate_payload
+#define runepkg_exomatter_assert_boundary utility_exomatter_assert_boundary
+#define runepkg_exomatter_shield_check utility_exomatter_shield_check
+#define runepkg_exomatter_probe_environment utility_exomatter_probe_environment
 
 #endif /* RUNEPKG_EXOMATTER_H */

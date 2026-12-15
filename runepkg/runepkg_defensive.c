@@ -202,7 +202,7 @@ void runepkg_secure_free(void** ptr, size_t size) {
 
 /* --- Secure String Operations --- */
 
-runepkg_error_t runepkg_secure_strcpy(char* dest, size_t dest_size, const char* src) {
+runepkg_error_t runepkg_defensive_secure_strcpy(char* dest, size_t dest_size, const char* src) {
     size_t src_len;
 
     if (!dest || !src) {
@@ -319,7 +319,7 @@ char* runepkg_secure_path_concat(const char* dir, const char* file) {
         return NULL;
     }
     
-    err = runepkg_secure_strcpy(full_path, total_len, dir);
+    err = runepkg_defensive_secure_strcpy(full_path, total_len, dir);
     if (err != RUNEPKG_SUCCESS) {
         runepkg_secure_free((void**)&full_path, total_len);
         return NULL;

@@ -43,11 +43,11 @@ endif
 
 # --- Strict Flags and Security Hardening ---
 BASE_CFLAGS   += -Wall -Wextra -Wpedantic -Werror -Wshadow -Wformat=2 -Wundef \
-                 -std=c89 -D_GNU_SOURCE -D_XOPEN_SOURCE=700 -g -O2 \
+                 -std=c89 -D_GNU_SOURCE -D_XOPEN_SOURCE=700 -DRUNEPKG_STANDALONE_BUILD -g -O2 \
                  -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE -MMD -MP \
                  -pthread -fdiagnostics-color=always
 BASE_CXXFLAGS += -Wall -Wextra -Wpedantic -Werror -Wshadow -Wformat=2 -Wundef \
-                 -std=c++17 -D_GNU_SOURCE -g -O2 -D_FORTIFY_SOURCE=2 \
+                 -std=c++17 -D_GNU_SOURCE -DRUNEPKG_STANDALONE_BUILD -g -O2 -D_FORTIFY_SOURCE=2 \
                  -fstack-protector-strong -fPIE -MMD -MP -pthread -fdiagnostics-color=always
 BASE_LDFLAGS  += -pthread -pie -Wl,-z,relro,-z,now -Wl,-z,noexecstack
 
@@ -135,14 +135,14 @@ INC_DIR     = $(INSTALL_DIR)/include
 TARGET       = runepkg
 RUNAS_TARGET = runas
 
-C_SOURCES = runepkg_cli.c runepkg_handle.c runepkg_config.c runepkg_util.c \
-            runepkg_pack.c runepkg_hash.c runepkg_storage.c runepkg_defensive.c \
-            runepkg_completion.c runepkg_install.c  runepkg_crypto.c \
-            runepkg_host.c runepkg_state.c runepkg_psychic.c runepkg_antimatter.c \
-            runepkg_truematter.c runepkg_darkmatter.c runepkg_exomatter.c runepkg_fluxmatter.c \
-            runepkg_rawmatter.c runepkg_submatter.c runepkg_oddmatter.c runepkg_neomatter.c \
-            runepkg_voidmatter.c runepkg_mirrormatter.c runepkg_spinmatter.c runepkg_nullmatter.c \
-            runepkg_redmatter.c runepkg_protomatter.c runepkg_graymatter.c runepkg_digest.c
+C_SOURCES = runepkg_cli.c runepkg_handle.c omni_config.c utility_utilities.c \
+            utility_package.c utility_hashtable.c omni_storage.c utility_defensive.c \
+            omni_completion.c runepkg_install.c runepkg_crypto.c \
+            runepkg_host.c omni_state.c utility_psychic.c utility_antimatter.c \
+            utility_truematter.c utility_darkmatter.c utility_exomatter.c utility_fluxmatter.c \
+            utility_rawmatter.c utility_submatter.c utility_oddmatter.c utility_neomatter.c \
+            utility_voidmatter.c utility_mirrormatter.c utility_spinmatter.c utility_nullmatter.c \
+            utility_redmatter.c utility_protomatter.c utility_graymatter.c utility_digestion.c
 
 ifeq ($(WITH_CPP),1)
   override CFLAGS   += -DENABLE_CPP_FFI

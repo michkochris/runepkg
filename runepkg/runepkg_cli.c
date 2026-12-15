@@ -34,7 +34,7 @@
 #include "runepkg_completion.h"
 #include "runepkg_host.h"
 #include "runepkg_psychic.h"
-#include "runepkg_antimatter.h"
+#include "utility_antimatter.h"
 #include "runepkg_nullmatter.h"
 
 #ifdef ENABLE_CPP_FFI
@@ -321,7 +321,7 @@ static const char *cli_basename(const char *path) {
     return slash ? (slash + 1) : path;
 }
 
-int main(int argc, char *argv[]) {
+int runepkg_main(int argc, char *argv[]) {
     CliPlan plan;
     const char *prog_name;
     int i;
@@ -1024,3 +1024,9 @@ int main(int argc, char *argv[]) {
     runepkg_cleanup();
     return cli_failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
+
+#ifdef RUNEPKG_STANDALONE_BUILD
+int main(int argc, char *argv[]) {
+    return runepkg_main(argc, argv);
+}
+#endif
