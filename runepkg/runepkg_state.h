@@ -1,6 +1,6 @@
-#ifndef RUNEPKG_STATE_H
-#define RUNEPKG_STATE_H
+#ifndef UTILITY_STATE_H
+#define UTILITY_STATE_H
 
 #include "omni_state.h"
 
-#endif /* RUNEPKG_STATE_H */
+#endif /* UTILITY_STATE_H */

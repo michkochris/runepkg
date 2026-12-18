@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_psychic.c
+- Filename:    utility_psychic.c
 - Author:      <michkochris@gmail.com>
 - Date:        2026-09-04
 - Description: Psychic Debian Subsystem implementation — Multi-Arch prophecy, dependency forecasting, and virtual package telepathy
@@ -18,12 +18,12 @@
 #include <dirent.h>
 #include <limits.h>
 
-#include "runepkg_psychic.h"
+#include "utility_psychic.h"
 #include "runepkg_util.h"
-#include "runepkg_config.h"
-#include "runepkg_neomatter.h"
-#include "runepkg_voidmatter.h"
-#include "runepkg_matter.h"
+#include "omni_config.h"
+#include "utility_neomatter.h"
+#include "utility_voidmatter.h"
+#include "utility_matter.h"
 #include <unistd.h>
 
 #define PSYCHIC_MAX_MATRIX_ENTRIES 512
@@ -37,19 +37,19 @@ static const char *default_triplet_for_deb_arch(const char *deb_arch) {
     if (!deb_arch) {
         return "x86_64-linux-gnu";
     }
-    if (strcmp(deb_arch, RUNEPKG_ARCH_AMD64) == 0 || strcmp(deb_arch, "x86_64") == 0) {
+    if (strcmp(deb_arch, UTILITY_ARCH_AMD64) == 0 || strcmp(deb_arch, "x86_64") == 0) {
         return "x86_64-linux-gnu";
     }
-    if (strcmp(deb_arch, RUNEPKG_ARCH_ARM64) == 0 || strcmp(deb_arch, "aarch64") == 0) {
+    if (strcmp(deb_arch, UTILITY_ARCH_ARM64) == 0 || strcmp(deb_arch, "aarch64") == 0) {
         return "aarch64-linux-gnu";
     }
-    if (strcmp(deb_arch, RUNEPKG_ARCH_RISCV64) == 0) {
+    if (strcmp(deb_arch, UTILITY_ARCH_RISCV64) == 0) {
         return "riscv64-linux-gnu";
     }
-    if (strcmp(deb_arch, RUNEPKG_ARCH_ARMHF) == 0 || strcmp(deb_arch, "armv7l") == 0) {
+    if (strcmp(deb_arch, UTILITY_ARCH_ARMHF) == 0 || strcmp(deb_arch, "armv7l") == 0) {
         return "arm-linux-gnueabihf";
     }
-    if (strcmp(deb_arch, RUNEPKG_ARCH_I386) == 0 || strcmp(deb_arch, "i686") == 0) {
+    if (strcmp(deb_arch, UTILITY_ARCH_I386) == 0 || strcmp(deb_arch, "i686") == 0) {
         return "i386-linux-gnu";
     }
     return "x86_64-linux-gnu";
@@ -76,7 +76,7 @@ static void trim_line_endings(char *s) {
     }
 }
 
-void runepkg_psychic_free_target_spec(RunePkgTargetSpec *spec) {
+void utility_psychic_free_target_spec(utility_target_spec_t *spec) {
     if (!spec) {
         return;
     }
@@ -86,7 +86,7 @@ void runepkg_psychic_free_target_spec(RunePkgTargetSpec *spec) {
     spec->gnu_triplet = NULL;
 }
 
-int runepkg_psychic_parse_target_arch(const char *raw_target_arch, RunePkgTargetSpec *out_spec) {
+int utility_psychic_parse_target_arch(const char *raw_target_arch, utility_target_spec_t *out_spec) {
     const char *colon;
     const char *norm_arch;
     const char *triplet;
@@ -115,41 +115,41 @@ int runepkg_psychic_parse_target_arch(const char *raw_target_arch, RunePkgTarget
 
         raw_left = dup_range(raw_target_arch, left_len);
         if (!raw_left) return -1;
-        norm_arch = runepkg_psychic_normalize_deb_arch(raw_left);
+        norm_arch = utility_psychic_normalize_deb_arch(raw_left);
         out_spec->deb_arch = dup_range(norm_arch, strlen(norm_arch));
         free(raw_left);
         out_spec->gnu_triplet = dup_range(colon + 1, right_len);
         if (!out_spec->deb_arch || !out_spec->gnu_triplet) {
-            runepkg_psychic_free_target_spec(out_spec);
+            utility_psychic_free_target_spec(out_spec);
             return -1;
         }
         return 0;
     }
 
     if (strchr(raw_target_arch, '-') != NULL) {
-        norm_arch = runepkg_psychic_normalize_deb_arch(raw_target_arch);
+        norm_arch = utility_psychic_normalize_deb_arch(raw_target_arch);
         out_spec->deb_arch = dup_range(norm_arch, strlen(norm_arch));
         out_spec->gnu_triplet = dup_range(raw_target_arch, strlen(raw_target_arch));
         if (!out_spec->deb_arch || !out_spec->gnu_triplet) {
-            runepkg_psychic_free_target_spec(out_spec);
+            utility_psychic_free_target_spec(out_spec);
             return -1;
         }
         return 0;
     }
 
-    norm_arch = runepkg_psychic_normalize_deb_arch(raw_target_arch);
+    norm_arch = utility_psychic_normalize_deb_arch(raw_target_arch);
     triplet = default_triplet_for_deb_arch(norm_arch);
 
     out_spec->deb_arch = dup_range(norm_arch, strlen(norm_arch));
     out_spec->gnu_triplet = dup_range(triplet, strlen(triplet));
     if (!out_spec->deb_arch || !out_spec->gnu_triplet) {
-        runepkg_psychic_free_target_spec(out_spec);
+        utility_psychic_free_target_spec(out_spec);
         return -1;
     }
     return 0;
 }
 
-int runepkg_psychic_parse_qualifier(const char *pkg_spec, char **out_pkg_name, char **out_qualifier) {
+int utility_psychic_parse_qualifier(const char *pkg_spec, char **out_pkg_name, char **out_qualifier) {
     const char *colon;
     size_t pkg_len;
     size_t qual_len;
@@ -193,26 +193,26 @@ int runepkg_psychic_parse_qualifier(const char *pkg_spec, char **out_pkg_name, c
     return 0;
 }
 
-RunePkgMultiArchMode runepkg_psychic_parse_multiarch_mode(const char *ma_field) {
+RunePkgMultiArchMode utility_psychic_parse_multiarch_mode(const char *ma_field) {
     if (!ma_field || ma_field[0] == '\0') {
-        return RUNEPKG_MA_NONE;
+        return UTILITY_MA_NONE;
     }
     if (strcmp(ma_field, "same") == 0) {
-        return RUNEPKG_MA_SAME;
+        return UTILITY_MA_SAME;
     }
     if (strcmp(ma_field, "foreign") == 0) {
-        return RUNEPKG_MA_FOREIGN;
+        return UTILITY_MA_FOREIGN;
     }
     if (strcmp(ma_field, "allowed") == 0) {
-        return RUNEPKG_MA_ALLOWED;
+        return UTILITY_MA_ALLOWED;
     }
     if (strcmp(ma_field, "no") == 0) {
-        return RUNEPKG_MA_NO;
+        return UTILITY_MA_NO;
     }
-    return RUNEPKG_MA_NONE;
+    return UTILITY_MA_NONE;
 }
 
-const char *runepkg_psychic_resolve_dependency_arch(const char *target_arch,
+const char *utility_psychic_resolve_dependency_arch(const char *target_arch,
                                                     const char *host_arch,
                                                     const char *qualifier,
                                                     RunePkgMultiArchMode pkg_ma_mode) {
@@ -220,10 +220,10 @@ const char *runepkg_psychic_resolve_dependency_arch(const char *target_arch,
     const char *eff_host;
 
     eff_target = (target_arch && target_arch[0] != '\0')
-        ? runepkg_psychic_normalize_deb_arch(target_arch)
-        : RUNEPKG_ARCH_AMD64;
+        ? utility_psychic_normalize_deb_arch(target_arch)
+        : UTILITY_ARCH_AMD64;
     eff_host = (host_arch && host_arch[0] != '\0')
-        ? runepkg_psychic_normalize_deb_arch(host_arch)
+        ? utility_psychic_normalize_deb_arch(host_arch)
         : eff_target;
 
     if (qualifier && qualifier[0] != '\0') {
@@ -233,16 +233,16 @@ const char *runepkg_psychic_resolve_dependency_arch(const char *target_arch,
         if (strcmp(qualifier, "any") == 0) {
             return eff_target;
         }
-        return runepkg_psychic_normalize_deb_arch(qualifier);
+        return utility_psychic_normalize_deb_arch(qualifier);
     }
 
-    if (pkg_ma_mode == RUNEPKG_MA_FOREIGN && strcmp(eff_target, eff_host) != 0) {
+    if (pkg_ma_mode == UTILITY_MA_FOREIGN && strcmp(eff_target, eff_host) != 0) {
         return eff_host;
     }
     return eff_target;
 }
 
-int runepkg_psychic_is_multiarch_satisfied(const char *candidate_arch,
+int utility_psychic_is_multiarch_satisfied(const char *candidate_arch,
                                            RunePkgMultiArchMode candidate_ma_mode,
                                            const char *qualifier,
                                            const char *target_arch,
@@ -255,12 +255,12 @@ int runepkg_psychic_is_multiarch_satisfied(const char *candidate_arch,
         return 0;
     }
 
-    cand = runepkg_psychic_normalize_deb_arch(candidate_arch);
+    cand = utility_psychic_normalize_deb_arch(candidate_arch);
     eff_target = (target_arch && target_arch[0] != '\0')
-        ? runepkg_psychic_normalize_deb_arch(target_arch)
-        : RUNEPKG_ARCH_AMD64;
+        ? utility_psychic_normalize_deb_arch(target_arch)
+        : UTILITY_ARCH_AMD64;
     eff_host = (host_arch && host_arch[0] != '\0')
-        ? runepkg_psychic_normalize_deb_arch(host_arch)
+        ? utility_psychic_normalize_deb_arch(host_arch)
         : eff_target;
 
     if (qualifier && qualifier[0] != '\0') {
@@ -268,24 +268,24 @@ int runepkg_psychic_is_multiarch_satisfied(const char *candidate_arch,
             return (strcmp(cand, eff_host) == 0 || strcmp(cand, "all") == 0) ? 1 : 0;
         }
         if (strcmp(qualifier, "any") == 0) {
-            if (candidate_ma_mode == RUNEPKG_MA_ALLOWED || candidate_ma_mode == RUNEPKG_MA_FOREIGN) {
+            if (candidate_ma_mode == UTILITY_MA_ALLOWED || candidate_ma_mode == UTILITY_MA_FOREIGN) {
                 return 1;
             }
             return (strcmp(cand, eff_target) == 0 || strcmp(cand, "all") == 0) ? 1 : 0;
         }
-        return (strcmp(cand, runepkg_psychic_normalize_deb_arch(qualifier)) == 0) ? 1 : 0;
+        return (strcmp(cand, utility_psychic_normalize_deb_arch(qualifier)) == 0) ? 1 : 0;
     }
 
     if (strcmp(cand, eff_target) == 0 || strcmp(cand, "all") == 0) {
         return 1;
     }
-    if (strcmp(eff_target, eff_host) != 0 && candidate_ma_mode == RUNEPKG_MA_FOREIGN) {
+    if (strcmp(eff_target, eff_host) != 0 && candidate_ma_mode == UTILITY_MA_FOREIGN) {
         return 1;
     }
     return 0;
 }
 
-int runepkg_psychic_detect_target_arch(const char *sysroot_path, char *arch_buf, size_t buf_sz) {
+int utility_psychic_detect_target_arch(const char *sysroot_path, char *arch_buf, size_t buf_sz) {
     char marker_path[PATH_MAX];
     FILE *f;
 
@@ -293,8 +293,8 @@ int runepkg_psychic_detect_target_arch(const char *sysroot_path, char *arch_buf,
 
     /* 1. If sysroot_path is provided, check if an architecture is already hinted/staged */
     if (sysroot_path && sysroot_path[0] != '\0') {
-        snprintf(marker_path, sizeof(marker_path), "%s/etc/runepkg_target_arch", sysroot_path);
-        if (runepkg_util_file_exists(marker_path)) {
+        snprintf(marker_path, sizeof(marker_path), "%s/etc/utility_target_arch", sysroot_path);
+        if (utility_util_file_exists(marker_path)) {
             f = fopen(marker_path, "r");
             if (f) {
                 if (fgets(arch_buf, (int)buf_sz, f)) {
@@ -309,17 +309,17 @@ int runepkg_psychic_detect_target_arch(const char *sysroot_path, char *arch_buf,
 
     /* 2. Fallback to host architecture detection via compiler macros */
 #if defined(__x86_64__) || defined(_M_X64)
-    runepkg_util_safe_strncpy(arch_buf, RUNEPKG_ARCH_AMD64, buf_sz);
+    utility_util_safe_strncpy(arch_buf, UTILITY_ARCH_AMD64, buf_sz);
 #elif defined(__aarch64__) || defined(_M_ARM64)
-    runepkg_util_safe_strncpy(arch_buf, RUNEPKG_ARCH_ARM64, buf_sz);
+    utility_util_safe_strncpy(arch_buf, UTILITY_ARCH_ARM64, buf_sz);
 #elif defined(__riscv) && __riscv_xlen == 64
-    runepkg_util_safe_strncpy(arch_buf, RUNEPKG_ARCH_RISCV64, buf_sz);
+    utility_util_safe_strncpy(arch_buf, UTILITY_ARCH_RISCV64, buf_sz);
 #elif defined(__arm__)
-    runepkg_util_safe_strncpy(arch_buf, RUNEPKG_ARCH_ARMHF, buf_sz);
+    utility_util_safe_strncpy(arch_buf, UTILITY_ARCH_ARMHF, buf_sz);
 #elif defined(__i386__) || defined(_M_IX86)
-    runepkg_util_safe_strncpy(arch_buf, RUNEPKG_ARCH_I386, buf_sz);
+    utility_util_safe_strncpy(arch_buf, UTILITY_ARCH_I386, buf_sz);
 #else
-    runepkg_util_safe_strncpy(arch_buf, RUNEPKG_ARCH_AMD64, buf_sz);
+    utility_util_safe_strncpy(arch_buf, UTILITY_ARCH_AMD64, buf_sz);
 #endif
 
     return 0;
@@ -345,7 +345,7 @@ static const char *get_linker_name_for_deb_arch(const char *deb_arch) {
     return NULL;
 }
 
-void runepkg_psychic_anchor_dynamic_linker(const char *sysroot_path, const char *deb_arch, const char *gnu_triplet) {
+void utility_psychic_anchor_dynamic_linker(const char *sysroot_path, const char *deb_arch, const char *gnu_triplet) {
     char lib_dir[PATH_MAX];
     char usr_lib_dir[PATH_MAX];
     char lib_sub_dir[PATH_MAX];
@@ -364,9 +364,9 @@ void runepkg_psychic_anchor_dynamic_linker(const char *sysroot_path, const char 
     snprintf(lib_sub_dir, sizeof(lib_sub_dir), "%s/lib/%s", sysroot_path, gnu_triplet);
     snprintf(usr_lib_dir, sizeof(usr_lib_dir), "%s/usr/lib/%s", sysroot_path, gnu_triplet);
 
-    runepkg_util_create_dir_recursive(lib_dir, 0755);
-    runepkg_util_create_dir_recursive(lib_sub_dir, 0755);
-    runepkg_util_create_dir_recursive(usr_lib_dir, 0755);
+    utility_util_create_dir_recursive(lib_dir, 0755);
+    utility_util_create_dir_recursive(lib_sub_dir, 0755);
+    utility_util_create_dir_recursive(usr_lib_dir, 0755);
 
     /* Anchor dynamic linker loader symlink matching rescue_kali.sh */
     linker_name = get_linker_name_for_deb_arch(deb_arch);
@@ -384,7 +384,7 @@ void runepkg_psychic_anchor_dynamic_linker(const char *sysroot_path, const char 
         if (strcmp(deb_arch, "amd64") == 0 || strcmp(deb_arch, "x86_64") == 0) {
             snprintf(lib64_dir, sizeof(lib64_dir), "%s/lib64", sysroot_path);
             snprintf(usr_lib64_dir, sizeof(usr_lib64_dir), "%s/usr/lib64", sysroot_path);
-            runepkg_util_create_dir_recursive(usr_lib64_dir, 0755);
+            utility_util_create_dir_recursive(usr_lib64_dir, 0755);
 
             /* /lib64 -> usr/lib64 */
             if (lstat(lib64_dir, &st) == 0) {
@@ -416,43 +416,43 @@ void runepkg_psychic_anchor_dynamic_linker(const char *sysroot_path, const char 
     }
 }
 
-int runepkg_psychic_prophecy_check(const char *sysroot_path, const char *target_arch) {
+int utility_psychic_prophecy_check(const char *sysroot_path, const char *target_arch) {
     char dir_buf[PATH_MAX];
     char marker_path[PATH_MAX];
     FILE *f;
-    RunePkgTargetSpec spec;
+    utility_target_spec_t spec;
     const char *eff_arch;
 
     if (!sysroot_path || sysroot_path[0] == '\0') return -1;
-    eff_arch = (target_arch && target_arch[0] != '\0') ? target_arch : RUNEPKG_ARCH_AMD64;
+    eff_arch = (target_arch && target_arch[0] != '\0') ? target_arch : UTILITY_ARCH_AMD64;
 
-    if (runepkg_psychic_parse_target_arch(eff_arch, &spec) != 0) {
+    if (utility_psychic_parse_target_arch(eff_arch, &spec) != 0) {
         return -1;
     }
 
-    runepkg_util_log_verbose("[psychic] Initiating pre-flight prophecy check for target arch: %s:%s in sysroot: %s\n",
+    utility_util_log_verbose("[psychic] Initiating pre-flight prophecy check for target arch: %s:%s in sysroot: %s\n",
         spec.deb_arch, spec.gnu_triplet, sysroot_path);
 
     /* 1. Ensure base FHS directories exist */
-    runepkg_util_create_dir_recursive(sysroot_path, 0755);
+    utility_util_create_dir_recursive(sysroot_path, 0755);
 
     snprintf(dir_buf, sizeof(dir_buf), "%s/etc", sysroot_path);
-    runepkg_util_create_dir_recursive(dir_buf, 0755);
+    utility_util_create_dir_recursive(dir_buf, 0755);
 
     snprintf(dir_buf, sizeof(dir_buf), "%s/var/lib/dpkg", sysroot_path);
-    runepkg_util_create_dir_recursive(dir_buf, 0755);
+    utility_util_create_dir_recursive(dir_buf, 0755);
 
     snprintf(dir_buf, sizeof(dir_buf), "%s/lib", sysroot_path);
-    runepkg_util_create_dir_recursive(dir_buf, 0755);
+    utility_util_create_dir_recursive(dir_buf, 0755);
 
     snprintf(dir_buf, sizeof(dir_buf), "%s/usr/lib/%s", sysroot_path, spec.gnu_triplet);
-    runepkg_util_create_dir_recursive(dir_buf, 0755);
+    utility_util_create_dir_recursive(dir_buf, 0755);
 
     snprintf(dir_buf, sizeof(dir_buf), "%s/usr/include/%s", sysroot_path, spec.gnu_triplet);
-    runepkg_util_create_dir_recursive(dir_buf, 0755);
+    utility_util_create_dir_recursive(dir_buf, 0755);
 
     /* Store architecture marker (<deb_arch>:<gnu_triplet>) */
-    snprintf(marker_path, sizeof(marker_path), "%s/etc/runepkg_target_arch", sysroot_path);
+    snprintf(marker_path, sizeof(marker_path), "%s/etc/utility_target_arch", sysroot_path);
     f = fopen(marker_path, "w");
     if (f) {
         fprintf(f, "%s:%s\n", spec.deb_arch, spec.gnu_triplet);
@@ -460,47 +460,47 @@ int runepkg_psychic_prophecy_check(const char *sysroot_path, const char *target_
     }
 
     /* 2. Anchor Multi-Arch FHS Symlinks and Dynamic Linker */
-    runepkg_psychic_anchor_dynamic_linker(sysroot_path, spec.deb_arch, spec.gnu_triplet);
+    utility_psychic_anchor_dynamic_linker(sysroot_path, spec.deb_arch, spec.gnu_triplet);
 
     /* 3. Check and guard Debian FHS symlinks */
-    runepkg_psychic_check_fhs_symlinks(sysroot_path);
+    utility_psychic_check_fhs_symlinks(sysroot_path);
 
-    runepkg_psychic_free_target_spec(&spec);
-    runepkg_util_log_verbose("[psychic] Pre-flight prophecy check completed successfully.\n");
+    utility_psychic_free_target_spec(&spec);
+    utility_util_log_verbose("[psychic] Pre-flight prophecy check completed successfully.\n");
     return 0;
 }
 
-int runepkg_psychic_resolve_virtual(const char *virtual_pkg, char *concrete_buf, size_t buf_sz) {
+int utility_psychic_resolve_virtual(const char *virtual_pkg, char *concrete_buf, size_t buf_sz) {
     if (!virtual_pkg || !concrete_buf || buf_sz == 0) return -1;
 
     /* Hardcoded Debian Virtual Package Telepathy mapping */
     if (strcmp(virtual_pkg, "default-mta") == 0 || strcmp(virtual_pkg, "mail-transport-agent") == 0) {
-        runepkg_util_safe_strncpy(concrete_buf, "postfix", buf_sz);
+        utility_util_safe_strncpy(concrete_buf, "postfix", buf_sz);
         return 0;
     }
     if (strcmp(virtual_pkg, "libc-dev") == 0) {
-        runepkg_util_safe_strncpy(concrete_buf, "libc6-dev", buf_sz);
+        utility_util_safe_strncpy(concrete_buf, "libc6-dev", buf_sz);
         return 0;
     }
     if (strcmp(virtual_pkg, "c-compiler") == 0) {
-        runepkg_util_safe_strncpy(concrete_buf, "gcc", buf_sz);
+        utility_util_safe_strncpy(concrete_buf, "gcc", buf_sz);
         return 0;
     }
     if (strcmp(virtual_pkg, "cpp-compiler") == 0) {
-        runepkg_util_safe_strncpy(concrete_buf, "g++", buf_sz);
+        utility_util_safe_strncpy(concrete_buf, "g++", buf_sz);
         return 0;
     }
     if (strcmp(virtual_pkg, "awk") == 0) {
-        runepkg_util_safe_strncpy(concrete_buf, "gawk", buf_sz);
+        utility_util_safe_strncpy(concrete_buf, "gawk", buf_sz);
         return 0;
     }
     if (strcmp(virtual_pkg, "pager") == 0) {
-        runepkg_util_safe_strncpy(concrete_buf, "less", buf_sz);
+        utility_util_safe_strncpy(concrete_buf, "less", buf_sz);
         return 0;
     }
 
     /* Not a recognized virtual package, return original name */
-    runepkg_util_safe_strncpy(concrete_buf, virtual_pkg, buf_sz);
+    utility_util_safe_strncpy(concrete_buf, virtual_pkg, buf_sz);
     return -1;
 }
 
@@ -523,7 +523,7 @@ static int prefix_has_token(const char *s, size_t len, const char *token) {
     return 0;
 }
 
-const char *runepkg_psychic_normalize_deb_arch(const char *arch) {
+const char *utility_psychic_normalize_deb_arch(const char *arch) {
     const char *colon;
     size_t len;
 
@@ -602,7 +602,7 @@ const char *runepkg_psychic_normalize_deb_arch(const char *arch) {
 
 /* --- Debian FHS & Protected Symlink Guards --- */
 
-int runepkg_psychic_guard_protected_symlink(const char *path) {
+int utility_psychic_guard_protected_symlink(const char *path) {
     struct stat st;
     char target[PATH_MAX];
     ssize_t len;
@@ -628,7 +628,7 @@ int runepkg_psychic_guard_protected_symlink(const char *path) {
     return 0;
 }
 
-int runepkg_psychic_check_fhs_symlinks(const char *sysroot_path) {
+int utility_psychic_check_fhs_symlinks(const char *sysroot_path) {
     char path_buf[PATH_MAX];
     struct stat st;
     int violations = 0;
@@ -659,12 +659,12 @@ int runepkg_psychic_check_fhs_symlinks(const char *sysroot_path) {
     } else {
         snprintf(path_buf, sizeof(path_buf), "/bin/ls");
     }
-    runepkg_psychic_guard_protected_symlink(path_buf);
+    utility_psychic_guard_protected_symlink(path_buf);
 
     return violations > 0 ? -1 : 0;
 }
 
-int runepkg_psychic_prophesy_missing_package(const char *sysroot_path,
+int utility_psychic_prophesy_missing_package(const char *sysroot_path,
                                               const char *missing_item,
                                               const char *deb_arch,
                                               char *out_pkg_buf,
@@ -675,7 +675,7 @@ int runepkg_psychic_prophesy_missing_package(const char *sysroot_path,
     (void)sysroot_path;
 
     if (!missing_item || !out_pkg_buf || buf_sz == 0) return -1;
-    norm_arch = runepkg_psychic_normalize_deb_arch(deb_arch);
+    norm_arch = utility_psychic_normalize_deb_arch(deb_arch);
 
     /* Normalize missing_item string (e.g. "<zlib.h>" -> "zlib.h", "-lz" -> "zlib.h") */
     if (missing_item[0] == '<') {
@@ -712,7 +712,7 @@ int runepkg_psychic_prophesy_missing_package(const char *sysroot_path,
     return -1;
 }
 
-int runepkg_psychic_reconcile_ld_symlink(const char *sysroot_path) {
+int utility_psychic_reconcile_ld_symlink(const char *sysroot_path) {
     char root[PATH_MAX];
     char ld_path[PATH_MAX];
     char path_buf[PATH_MAX];
@@ -751,8 +751,8 @@ int runepkg_psychic_reconcile_ld_symlink(const char *sysroot_path) {
         }
 
         if (lstat(path_buf, &st) == 0 && !S_ISLNK(st.st_mode) && S_ISDIR(st.st_mode)) {
-            runepkg_cp_opts_t cp_opts;
-            runepkg_rm_opts_t rm_opts;
+            utility_cp_opts_t cp_opts;
+            utility_rm_opts_t rm_opts;
             const char *eff_sysroot;
 
             if (root[0] != '\0') {
@@ -770,12 +770,12 @@ int runepkg_psychic_reconcile_ld_symlink(const char *sysroot_path) {
             cp_opts.atomic    = 1;
             cp_opts.sysroot   = eff_sysroot;
 
-            if (runepkg_neomatter_copy_tree(&cp_opts, path_buf, usr_dir) == RUNEPKG_MATTER_OK) {
+            if (utility_neomatter_copy_tree(&cp_opts, path_buf, usr_dir) == UTILITY_MATTER_OK) {
                 memset(&rm_opts, 0, sizeof(rm_opts));
                 rm_opts.recursive = 1;
                 rm_opts.force     = 1;
                 rm_opts.sysroot   = eff_sysroot;
-                (void)runepkg_voidmatter_remove(&rm_opts, path_buf);
+                (void)utility_voidmatter_remove(&rm_opts, path_buf);
             }
         }
         if (lstat(path_buf, &st) != 0) {
@@ -787,16 +787,16 @@ int runepkg_psychic_reconcile_ld_symlink(const char *sysroot_path) {
     /* Ensure dynamic loader and Multi-Arch linkers are anchored */
     {
         char detected_arch[64];
-        RunePkgTargetSpec spec;
-        if (runepkg_psychic_detect_target_arch(sysroot_path, detected_arch, sizeof(detected_arch)) == 0) {
-            if (runepkg_psychic_parse_target_arch(detected_arch, &spec) == 0) {
-                runepkg_psychic_anchor_dynamic_linker(sysroot_path, spec.deb_arch, spec.gnu_triplet);
-                runepkg_psychic_free_target_spec(&spec);
+        utility_target_spec_t spec;
+        if (utility_psychic_detect_target_arch(sysroot_path, detected_arch, sizeof(detected_arch)) == 0) {
+            if (utility_psychic_parse_target_arch(detected_arch, &spec) == 0) {
+                utility_psychic_anchor_dynamic_linker(sysroot_path, spec.deb_arch, spec.gnu_triplet);
+                utility_psychic_free_target_spec(&spec);
             } else {
-                runepkg_psychic_anchor_dynamic_linker(sysroot_path, "amd64", "x86_64-linux-gnu");
+                utility_psychic_anchor_dynamic_linker(sysroot_path, "amd64", "x86_64-linux-gnu");
             }
         } else {
-            runepkg_psychic_anchor_dynamic_linker(sysroot_path, "amd64", "x86_64-linux-gnu");
+            utility_psychic_anchor_dynamic_linker(sysroot_path, "amd64", "x86_64-linux-gnu");
         }
     }
 
@@ -845,9 +845,9 @@ int runepkg_psychic_reconcile_ld_symlink(const char *sysroot_path) {
         } else {
             if (lstat(ld_path, &st) == 0 && S_ISLNK(st.st_mode) && stat(ld_path, &target_st) != 0) {
                 unlink(ld_path);
-                runepkg_log_verbose("[psychic linker prophecy] Removed dangling /usr/bin/ld symlink (no binutils candidate found).\n");
+                utility_log_verbose("[psychic linker prophecy] Removed dangling /usr/bin/ld symlink (no binutils candidate found).\n");
             } else {
-                runepkg_log_verbose("[psychic linker prophecy] No linker candidate found; leaving /usr/bin/ld untouched (no binutils).\n");
+                utility_log_verbose("[psychic linker prophecy] No linker candidate found; leaving /usr/bin/ld untouched (no binutils).\n");
             }
         }
     }
@@ -881,7 +881,7 @@ int runepkg_psychic_reconcile_ld_symlink(const char *sysroot_path) {
 
 /* --- Psychic Matryoshka & Rescue Tooling Injector --- */
 
-int runepkg_psychic_inject_matryoshka_essentials(const char **pkg_names_in, int count_in, char ***pkg_names_out, int *count_out) {
+int utility_psychic_inject_matryoshka_essentials(const char **pkg_names_in, int count_in, char ***pkg_names_out, int *count_out) {
     int has_libc = 0;
     int has_bash = 0;
     int need_libc = 0;

@@ -39,7 +39,6 @@ typedef struct {
     void                     *journal_ctx;
 } utility_cp_opts_t;
 
-typedef utility_cp_opts_t runepkg_cp_opts_t;
 
 utility_matter_status_t utility_neomatter_mkdir(
     const utility_mkdir_opts_t *opts,

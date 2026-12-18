@@ -40,10 +40,10 @@ typedef enum {
     UTILITY_ACTION_DELETE
 } omni_journal_action_t;
 
-#ifndef RUNEPKG_ACTION_CREATE
-#define RUNEPKG_ACTION_CREATE UTILITY_ACTION_CREATE
-#define RUNEPKG_ACTION_OVERWRITE UTILITY_ACTION_OVERWRITE
-#define RUNEPKG_ACTION_DELETE UTILITY_ACTION_DELETE
+#ifndef UTILITY_ACTION_CREATE
+#define UTILITY_ACTION_CREATE UTILITY_ACTION_CREATE
+#define UTILITY_ACTION_OVERWRITE UTILITY_ACTION_OVERWRITE
+#define UTILITY_ACTION_DELETE UTILITY_ACTION_DELETE
 #endif
 
 typedef struct omni_journal_entry_t {
@@ -66,8 +66,8 @@ typedef struct omni_transaction_ctx_t {
     int lock_fd;
     int sig_pipe[2];
     volatile sig_atomic_t abort_requested;
-    bool committed;
-    bool cleanup_enabled;
+    int committed;
+    int cleanup_enabled;
 } omni_transaction_ctx_t;
 
 int omni_fsm_init(omni_transaction_ctx_t *ctx, const char *pkg_name, const char *version);
@@ -102,32 +102,32 @@ int omni_fsm_list_transactions(void);
 int omni_fsm_inspect_transaction(const char *target);
 
 typedef omni_transaction_ctx_t TransactionContext;
-typedef omni_transaction_ctx_t runepkg_transaction_ctx_t;
-typedef omni_state_t runepkg_state_t;
+typedef omni_transaction_ctx_t utility_transaction_ctx_t;
+typedef omni_state_t utility_state_t;
 
-#define RUNEPKG_STATE_IDLE UTILITY_STATE_IDLE
-#define RUNEPKG_STATE_PREPARING UTILITY_STATE_PREPARING
-#define RUNEPKG_STATE_FETCHING UTILITY_STATE_FETCHING
-#define RUNEPKG_STATE_VALIDATING UTILITY_STATE_VALIDATING
-#define RUNEPKG_STATE_STAGING UTILITY_STATE_STAGING
-#define RUNEPKG_STATE_COMMITTING UTILITY_STATE_COMMITTING
-#define RUNEPKG_STATE_ROLLBACK UTILITY_STATE_ROLLBACK
-#define RUNEPKG_STATE_CLEANUP UTILITY_STATE_CLEANUP
-#define RUNEPKG_STATE_FAILED UTILITY_STATE_FAILED
+#define UTILITY_STATE_IDLE UTILITY_STATE_IDLE
+#define UTILITY_STATE_PREPARING UTILITY_STATE_PREPARING
+#define UTILITY_STATE_FETCHING UTILITY_STATE_FETCHING
+#define UTILITY_STATE_VALIDATING UTILITY_STATE_VALIDATING
+#define UTILITY_STATE_STAGING UTILITY_STATE_STAGING
+#define UTILITY_STATE_COMMITTING UTILITY_STATE_COMMITTING
+#define UTILITY_STATE_ROLLBACK UTILITY_STATE_ROLLBACK
+#define UTILITY_STATE_CLEANUP UTILITY_STATE_CLEANUP
+#define UTILITY_STATE_FAILED UTILITY_STATE_FAILED
 
-#define runepkg_fsm_init omni_fsm_init
-#define runepkg_fsm_transition omni_fsm_transition
-#define runepkg_execute_transaction omni_execute_transaction
-#define runepkg_journal_record_create omni_journal_record_create
-#define runepkg_journal_record_overwrite omni_journal_record_overwrite
-#define runepkg_journal_record_delete omni_journal_record_delete
-#define runepkg_journal_free omni_journal_free
-#define runepkg_fsm_acquire_lock omni_fsm_acquire_lock
-#define runepkg_fsm_release_lock omni_fsm_release_lock
-#define runepkg_set_current_tx omni_set_current_tx
-#define runepkg_get_current_tx omni_get_current_tx
-#define runepkg_fsm_recover_orphaned_transactions omni_fsm_recover_orphaned_transactions
-#define runepkg_fsm_list_transactions omni_fsm_list_transactions
-#define runepkg_fsm_inspect_transaction omni_fsm_inspect_transaction
+#define utility_fsm_init omni_fsm_init
+#define utility_fsm_transition omni_fsm_transition
+#define utility_execute_transaction omni_execute_transaction
+#define utility_journal_record_create omni_journal_record_create
+#define utility_journal_record_overwrite omni_journal_record_overwrite
+#define utility_journal_record_delete omni_journal_record_delete
+#define utility_journal_free omni_journal_free
+#define utility_fsm_acquire_lock omni_fsm_acquire_lock
+#define utility_fsm_release_lock omni_fsm_release_lock
+#define utility_set_current_tx omni_set_current_tx
+#define utility_get_current_tx omni_get_current_tx
+#define utility_fsm_recover_orphaned_transactions omni_fsm_recover_orphaned_transactions
+#define utility_fsm_list_transactions omni_fsm_list_transactions
+#define utility_fsm_inspect_transaction omni_fsm_inspect_transaction
 
 #endif /* OMNI_STATE_H */

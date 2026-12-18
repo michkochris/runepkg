@@ -1,22 +1,22 @@
-#ifndef RUNEPKG_HASH_H
-#define RUNEPKG_HASH_H
+#ifndef UTILITY_HASH_H
+#define UTILITY_HASH_H
 
 #include "utility_hashtable.h"
 
-#define runepkg_hash_table utility_hash_table
-typedef utility_hash_node_t runepkg_hash_node_t;
-typedef utility_provides_node_t runepkg_provides_node_t;
-typedef utility_hash_table_t runepkg_hash_table_t;
+#define utility_hash_table utility_hash_table
+typedef utility_hash_node_t utility_hash_node_t;
+typedef utility_provides_node_t utility_provides_node_t;
+typedef utility_hash_table_t utility_hash_table_t;
 
-#define runepkg_main_hash_table utility_main_hash_table
-#define runepkg_hash_create_table utility_hash_create_table
-#define runepkg_hash_search utility_hash_search
-#define runepkg_hash_add_package utility_hash_add_package
-#define runepkg_hash_remove_package utility_hash_remove_package
-#define runepkg_hash_destroy_table utility_hash_destroy_table
-#define runepkg_hash_clear_table utility_hash_clear_table
-#define runepkg_hash_print_package_info utility_hash_print_package_info
-#define runepkg_hash_list_packages utility_hash_list_packages
-#define runepkg_hash_free_package_info utility_hash_free_package_info
+#define utility_main_hash_table utility_main_hash_table
+#define utility_hash_create_table utility_hash_create_table
+#define utility_hash_search utility_hash_search
+#define utility_hash_add_package utility_hash_add_package
+#define utility_hash_remove_package utility_hash_remove_package
+#define utility_hash_destroy_table utility_hash_destroy_table
+#define utility_hash_clear_table utility_hash_clear_table
+#define utility_hash_print_package_info utility_hash_print_package_info
+#define utility_hash_list_packages utility_hash_list_packages
+#define utility_hash_free_package_info utility_hash_free_package_info
 
-#endif /* RUNEPKG_HASH_H */
+#endif /* UTILITY_HASH_H */

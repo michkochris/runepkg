@@ -25,7 +25,6 @@ typedef struct {
     int close_on_finish;
 } utility_raw_fd_ctx_t;
 
-typedef utility_raw_fd_ctx_t runepkg_raw_fd_ctx_t;
 
 typedef struct {
     const unsigned char *data;
@@ -33,7 +32,6 @@ typedef struct {
     size_t               pos;
 } utility_raw_mem_ctx_t;
 
-typedef utility_raw_mem_ctx_t runepkg_raw_mem_ctx_t;
 
 /*
  * Initializes a stream over an existing POSIX file descriptor.

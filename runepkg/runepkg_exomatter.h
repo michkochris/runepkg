@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_EXOMATTER_H
-#define RUNEPKG_EXOMATTER_H
+#ifndef UTILITY_EXOMATTER_H
+#define UTILITY_EXOMATTER_H
 
 #include "utility_exomatter.h"
 
-#define runepkg_exomatter_purge utility_exomatter_purge
-#define runepkg_exomatter_plunger utility_exomatter_plunger
-#define runepkg_exomatter_validate_deb_meta utility_exomatter_validate_deb_meta
-#define runepkg_exomatter_validate_payload utility_exomatter_validate_payload
-#define runepkg_exomatter_assert_boundary utility_exomatter_assert_boundary
-#define runepkg_exomatter_shield_check utility_exomatter_shield_check
-#define runepkg_exomatter_probe_environment utility_exomatter_probe_environment
+#define utility_exomatter_purge utility_exomatter_purge
+#define utility_exomatter_plunger utility_exomatter_plunger
+#define utility_exomatter_validate_deb_meta utility_exomatter_validate_deb_meta
+#define utility_exomatter_validate_payload utility_exomatter_validate_payload
+#define utility_exomatter_assert_boundary utility_exomatter_assert_boundary
+#define utility_exomatter_shield_check utility_exomatter_shield_check
+#define utility_exomatter_probe_environment utility_exomatter_probe_environment
 
-#endif /* RUNEPKG_EXOMATTER_H */
+#endif /* UTILITY_EXOMATTER_H */

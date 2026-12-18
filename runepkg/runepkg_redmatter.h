@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_REDMATTER_H
-#define RUNEPKG_REDMATTER_H
+#ifndef UTILITY_REDMATTER_H
+#define UTILITY_REDMATTER_H
 
 #include "utility_redmatter.h"
 
-#define runepkg_redmatter_purge utility_redmatter_purge
-#define runepkg_redmatter_plunger utility_redmatter_plunger
-#define runepkg_redmatter_validate_deb_meta utility_redmatter_validate_deb_meta
-#define runepkg_redmatter_validate_payload utility_redmatter_validate_payload
-#define runepkg_redmatter_assert_boundary utility_redmatter_assert_boundary
-#define runepkg_redmatter_shield_check utility_redmatter_shield_check
-#define runepkg_redmatter_probe_environment utility_redmatter_probe_environment
+#define utility_redmatter_purge utility_redmatter_purge
+#define utility_redmatter_plunger utility_redmatter_plunger
+#define utility_redmatter_validate_deb_meta utility_redmatter_validate_deb_meta
+#define utility_redmatter_validate_payload utility_redmatter_validate_payload
+#define utility_redmatter_assert_boundary utility_redmatter_assert_boundary
+#define utility_redmatter_shield_check utility_redmatter_shield_check
+#define utility_redmatter_probe_environment utility_redmatter_probe_environment
 
-#endif /* RUNEPKG_REDMATTER_H */
+#endif /* UTILITY_REDMATTER_H */

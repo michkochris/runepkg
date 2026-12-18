@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_cli.c
+- Filename:    utility_cli.c
 - Author:      <michkochris@gmail.com>
 - Date:        2026-08-26
 - Description: Core command-line interface entry point for runepkg package manager
@@ -23,22 +23,23 @@
 #include <sys/ioctl.h>
 #include <dirent.h>
 
-#include "runepkg_portable.h"
-#include "runepkg_config.h"
-#include "runepkg_state.h"
-#include "runepkg_pack.h"
-#include "runepkg_hash.h"
-#include "runepkg_storage.h"
+#include "utility_portable.h"
+#include "omni_config.h"
+#include "omni_state.h"
+#include "utility_package.h"
+#include "utility_hashtable.h"
+#include "omni_storage.h"
 #include "runepkg_util.h"
 #include "runepkg_handle.h"
-#include "runepkg_completion.h"
+#include "omni_completion.h"
+#include "utility_host.h"
 #include "runepkg_host.h"
-#include "runepkg_psychic.h"
+#include "utility_psychic.h"
 #include "utility_antimatter.h"
-#include "runepkg_nullmatter.h"
+#include "utility_nullmatter.h"
 
 #ifdef ENABLE_CPP_FFI
-#include "runepkg_cpp_ffi.h"
+#include "utility_cpp_ffi.h"
 #endif
 
 #define MAX_COLLECTED_PKGS 1024
@@ -51,7 +52,7 @@ typedef struct {
     int applet_index;
 } CliPlan;
 
-/* Global variables are defined in runepkg_config.c */
+/* Global variables are defined in utility_config.c */
 
 extern void handle_print_autopool(void);
 
@@ -92,17 +93,17 @@ static void parse_cli_plan(int argc, char *argv[], CliPlan *plan) {
          * so applet flags (e.g. chown -h, rm -rf, cp -a, ar -x) are never
          * intercepted by runepkg's own option parser.
          */
-        if (runepkg_nullmatter_is_applet(argv[i])) {
+        if (utility_nullmatter_is_applet(argv[i])) {
             plan->applet_index = i;
             break;
         }
 
         if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--verbose") == 0) {
-            g_verbose_mode = true;
+            g_verbose_mode = 1;
         } else if (strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--force") == 0) {
-            g_force_mode = true;
+            g_force_mode = 1;
         } else if (strcmp(argv[i], "-d") == 0 || strcmp(argv[i], "--debug") == 0) {
-            g_debug_mode = true;
+            g_debug_mode = 1;
         } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
             plan->show_help = 1;
         } else if (strcmp(argv[i], "--version") == 0) {
@@ -125,7 +126,7 @@ static void parse_cli_plan(int argc, char *argv[], CliPlan *plan) {
 }
 
 static int apply_target_plan(const CliPlan *plan) {
-    RunePkgTargetSpec spec;
+    utility_target_spec_t spec;
     char canonical_profile[256];
     const char *prophecy_arch;
 
@@ -139,14 +140,14 @@ static int apply_target_plan(const CliPlan *plan) {
     }
 
     memset(&spec, 0, sizeof(spec));
-    if (runepkg_psychic_parse_target_arch(plan->raw_target, &spec) == 0 && spec.gnu_triplet) {
+    if (utility_psychic_parse_target_arch(plan->raw_target, &spec) == 0 && spec.gnu_triplet) {
         snprintf(canonical_profile, sizeof(canonical_profile), "%s", spec.gnu_triplet);
-        runepkg_psychic_free_target_spec(&spec);
+        utility_psychic_free_target_spec(&spec);
     } else {
         snprintf(canonical_profile, sizeof(canonical_profile), "%s", plan->raw_target);
     }
 
-    runepkg_config_activate_profile(canonical_profile);
+    utility_config_activate_profile(canonical_profile);
 
     if (g_target_sysroot && g_target_sysroot[0] != '\0') {
         prophecy_arch = g_active_profile ? g_active_profile->deb_host_arch : g_target_arch;
@@ -154,9 +155,9 @@ static int apply_target_plan(const CliPlan *plan) {
             free(g_system_install_root);
         }
         g_system_install_root = strdup(g_target_sysroot);
-        runepkg_log_verbose("[psychic] Target Sysroot Activated: %s (Arch: %s)\n",
+        utility_log_verbose("[psychic] Target Sysroot Activated: %s (Arch: %s)\n",
             g_system_install_root, prophecy_arch ? prophecy_arch : "amd64");
-        runepkg_psychic_prophecy_check(g_system_install_root, prophecy_arch);
+        utility_psychic_prophecy_check(g_system_install_root, prophecy_arch);
     }
 
     return 0;
@@ -172,17 +173,17 @@ static int collect_pkg_args(int argc, char *argv[], int *idx, const char *out_pk
         }
         next_arg = argv[*idx + 1];
         if (strcmp(next_arg, "-f") == 0 || strcmp(next_arg, "--force") == 0) {
-            g_force_mode = true;
+            g_force_mode = 1;
             (*idx)++;
             continue;
         }
         if (strcmp(next_arg, "-v") == 0 || strcmp(next_arg, "--verbose") == 0) {
-            g_verbose_mode = true;
+            g_verbose_mode = 1;
             (*idx)++;
             continue;
         }
         if (strcmp(next_arg, "-d") == 0 || strcmp(next_arg, "--debug") == 0) {
-            g_debug_mode = true;
+            g_debug_mode = 1;
             (*idx)++;
             continue;
         }
@@ -263,7 +264,7 @@ void usage(void) {
 }
 
 static int handle_remove_profile(const char *profile_arg) {
-    RunePkgTargetSpec spec;
+    utility_target_spec_t spec;
     char canonical_profile[256];
     char sysroot_path[PATH_MAX];
     char db_dir[PATH_MAX];
@@ -275,16 +276,16 @@ static int handle_remove_profile(const char *profile_arg) {
     }
 
     memset(&spec, 0, sizeof(spec));
-    if (runepkg_psychic_parse_target_arch(profile_arg, &spec) == 0 && spec.gnu_triplet) {
+    if (utility_psychic_parse_target_arch(profile_arg, &spec) == 0 && spec.gnu_triplet) {
         snprintf(canonical_profile, sizeof(canonical_profile), "%s", spec.gnu_triplet);
-        runepkg_psychic_free_target_spec(&spec);
+        utility_psychic_free_target_spec(&spec);
     } else {
         snprintf(canonical_profile, sizeof(canonical_profile), "%s", profile_arg);
     }
 
-    runepkg_config_get_profile_paths(canonical_profile, sysroot_path, sizeof(sysroot_path), db_dir, sizeof(db_dir));
+    utility_config_get_profile_paths(canonical_profile, sysroot_path, sizeof(sysroot_path), db_dir, sizeof(db_dir));
 
-    if (!runepkg_util_file_exists(sysroot_path)) {
+    if (!utility_util_file_exists(sysroot_path)) {
         printf("\033[1;34m[profile]\033[0m Profile '%s' at %s is already absent (clean no-op).\n", canonical_profile, sysroot_path);
         return 0;
     }
@@ -303,7 +304,7 @@ static int handle_remove_profile(const char *profile_arg) {
     }
 
     printf("\033[1;33m[purge-profile]\033[0m Removing target sysroot and self-contained DB: %s\n", real_sysroot);
-    if (runepkg_storage_remove_directory_tree(real_sysroot) == 0) {
+    if (utility_storage_remove_directory_tree(real_sysroot) == 0) {
         printf("\033[1;32m[purge-profile]\033[0m Profile '%s' cleanly removed.\n", canonical_profile);
         return 0;
     } else {
@@ -321,7 +322,7 @@ static const char *cli_basename(const char *path) {
     return slash ? (slash + 1) : path;
 }
 
-int runepkg_main(int argc, char *argv[]) {
+int utility_main(int argc, char *argv[]) {
     CliPlan plan;
     const char *prog_name;
     int i;
@@ -330,15 +331,15 @@ int runepkg_main(int argc, char *argv[]) {
 
     /* Multi-call symlink invocation (e.g. symlink /opt/arch-utils/bin/tar -> runepkg) */
     prog_name = cli_basename((argc > 0 && argv[0]) ? argv[0] : "runepkg");
-    if (strcmp(prog_name, "runepkg") != 0 && runepkg_nullmatter_is_applet(prog_name)) {
-        runepkg_nullmatter_ctx_t nctx;
+    if (strcmp(prog_name, "runepkg") != 0 && utility_nullmatter_is_applet(prog_name)) {
+        utility_nullmatter_ctx_t nctx;
         memset(&nctx, 0, sizeof(nctx));
-        return runepkg_nullmatter_dispatch(&nctx, prog_name, argc, argv);
+        return utility_nullmatter_dispatch(&nctx, prog_name, argc, argv);
     }
 
     if (argc >= 4 && getenv("COMP_LINE") != NULL && is_completion_trigger(argv)) {
-        g_completion_mode = true;
-        if (runepkg_init() != 0) return 0;
+        g_completion_mode = 1;
+        if (utility_init() != 0) return 0;
         handle_binary_completion(argv[argc - 2], argv[argc - 1]);
         return 0;
     }
@@ -347,11 +348,11 @@ int runepkg_main(int argc, char *argv[]) {
 
     /*
      * Fast-path zero-dependency applet execution:
-     * Runs without requiring runepkg_init() or host config/DB so rescue commands
+     * Runs without requiring utility_init() or host config/DB so rescue commands
      * survive unconditionally under PATH=/nonexistent on wiped/minimal hosts.
      */
     if (plan.applet_index > 0) {
-        runepkg_nullmatter_ctx_t nctx;
+        utility_nullmatter_ctx_t nctx;
 
         if (plan.raw_target) {
             if (apply_target_plan(&plan) != 0) {
@@ -363,7 +364,7 @@ int runepkg_main(int argc, char *argv[]) {
         nctx.sysroot = (g_target_sysroot && g_target_sysroot[0] != '\0') ? g_target_sysroot : NULL;
         nctx.verbose = g_verbose_mode ? 1 : 0;
 
-        return runepkg_nullmatter_dispatch(
+        return utility_nullmatter_dispatch(
             &nctx,
             argv[plan.applet_index],
             argc - plan.applet_index,
@@ -373,17 +374,17 @@ int runepkg_main(int argc, char *argv[]) {
 
     /* If --target was not passed on CLI, execute decontamination plunger check */
     if (!plan.raw_target) {
-        runepkg_antimatter_plunger(g_verbose_mode);
+        utility_antimatter_plunger(g_verbose_mode);
     }
 
-    runepkg_log_verbose("=== RUNEPKG STARTUP ANALYSIS ===\n");
-    runepkg_log_verbose("Command line arguments: %d\n", argc);
+    utility_log_verbose("=== RUNEPKG STARTUP ANALYSIS ===\n");
+    utility_log_verbose("Command line arguments: %d\n", argc);
     if (g_verbose_mode) {
         for (i = 0; i < argc; i++) {
             printf("[DEBUG-VV] argv[%d] = '%s'\n", i, argv[i]);
         }
     }
-    runepkg_log_verbose("Verbose mode: %s\n", g_verbose_mode ? "ENABLED" : "disabled");
+    utility_log_verbose("Verbose mode: %s\n", g_verbose_mode ? "ENABLED" : "disabled");
 
     if (plan.show_help) {
         usage();
@@ -398,21 +399,21 @@ int runepkg_main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* Target Activation Pass: MUST execute before runepkg_init() so DB pathing is set */
+    /* Target Activation Pass: MUST execute before utility_init() so DB pathing is set */
     if (apply_target_plan(&plan) != 0) {
         return EXIT_FAILURE;
     }
 
-    runepkg_log_verbose("Starting runepkg with %d arguments\n", argc);
-    init_rc = runepkg_init();
+    utility_log_verbose("Starting runepkg with %d arguments\n", argc);
+    init_rc = utility_init();
     if (init_rc != 0) {
-        runepkg_log_verbose("Critical error during program initialization. Exiting.\n");
-        runepkg_cleanup();
+        utility_log_verbose("Critical error during program initialization. Exiting.\n");
+        utility_cleanup();
         return EXIT_FAILURE;
     }
 
     /* Cold-Start Environment Probe (Polish Item 2): Probes active target sysroot after flags and init */
-    runepkg_antimatter_probe_environment(g_system_install_root, &g_env_info);
+    utility_antimatter_probe_environment(g_system_install_root, &g_env_info);
 
     for (i = 1; i < argc; ++i) {
         if (is_target_flag(argv[i])) {
@@ -422,7 +423,7 @@ int runepkg_main(int argc, char *argv[]) {
             continue;
         }
 
-        runepkg_log_verbose("[DEBUG-CLI-LOOP] i=%d argv[%d]='%s'\n", i, i, argv[i]);
+        utility_log_verbose("[DEBUG-CLI-LOOP] i=%d argv[%d]='%s'\n", i, i, argv[i]);
 
         if (strcmp(argv[i], "-i") == 0 || strcmp(argv[i], "--install") == 0 || strcmp(argv[i], "install") == 0) {
 #ifdef ENABLE_CPP_FFI
@@ -440,27 +441,27 @@ int runepkg_main(int argc, char *argv[]) {
                     if (strcmp(next_arg, "-") == 0) {
                         i++;
                         handle_install_stdin();
-                        g_did_install = true;
+                        g_did_install = 1;
                         break;
                     }
                     if (next_arg[0] == '@') {
                         i++;
                         handle_install_listfile(next_arg + 1);
-                        g_did_install = true;
+                        g_did_install = 1;
                         continue;
                     }
                     if (strcmp(next_arg, "-f") == 0 || strcmp(next_arg, "--force") == 0) {
-                        g_force_mode = true;
+                        g_force_mode = 1;
                         i++;
                         continue;
                     }
                     if (strcmp(next_arg, "-v") == 0 || strcmp(next_arg, "--verbose") == 0) {
-                        g_verbose_mode = true;
+                        g_verbose_mode = 1;
                         i++;
                         continue;
                     }
                     if (strcmp(next_arg, "-d") == 0 || strcmp(next_arg, "--debug") == 0) {
-                        g_debug_mode = true;
+                        g_debug_mode = 1;
                         i++;
                         continue;
                     }
@@ -468,36 +469,36 @@ int runepkg_main(int argc, char *argv[]) {
                         break;
                     }
 
-                    if (runepkg_util_file_exists(next_arg)) {
+                    if (utility_util_file_exists(next_arg)) {
                         if (handle_install(next_arg) == 0) {
-                            g_did_install = true;
+                            g_did_install = 1;
                         } else {
                             cli_failed = 1;
                         }
                     } else {
                         PkgInfo *info = NULL;
-                        bool is_eligible_upgrade = false;
+                        int is_eligible_upgrade = 0;
                         char *repo_ver = NULL;
                         char conflict_err[512];
-                        bool has_conflict = false;
+                        int has_conflict = 0;
 
-                        if (runepkg_main_hash_table) {
-                            info = runepkg_hash_search(runepkg_main_hash_table, next_arg);
+                        if (utility_main_hash_table) {
+                            info = utility_hash_search(utility_main_hash_table, next_arg);
                         }
 
 #ifdef ENABLE_CPP_FFI
-                        repo_ver = runepkg_repo_get_candidate_version(next_arg);
+                        repo_ver = utility_repo_get_candidate_version(next_arg);
                         if (info && info->version && repo_ver) {
-                            if (runepkg_util_compare_versions(repo_ver, info->version) > 0) {
-                                is_eligible_upgrade = true;
+                            if (utility_util_compare_versions(repo_ver, info->version) > 0) {
+                                is_eligible_upgrade = 1;
                             }
                         }
 #endif
 
                         /* Pre-flight conflict check BEFORE "already installed" check */
                         memset(conflict_err, 0, sizeof(conflict_err));
-                        if (runepkg_storage_check_conflict(next_arg, repo_ver ? repo_ver : "", conflict_err, sizeof(conflict_err)) == 1) {
-                            has_conflict = true;
+                        if (utility_storage_check_conflict(next_arg, repo_ver ? repo_ver : "", conflict_err, sizeof(conflict_err)) == 1) {
+                            has_conflict = 1;
                         }
 
                         if (has_conflict && !g_force_mode) {
@@ -513,7 +514,7 @@ int runepkg_main(int argc, char *argv[]) {
                             if (has_conflict && g_force_mode) {
                                 printf("\033[1;33m[override]\033[0m Overriding conflict: %s\n", conflict_err);
                             }
-                            if (runepkg_repo_package_exists(next_arg)) {
+                            if (utility_repo_package_exists(next_arg)) {
                                 if (repo_pkg_count < MAX_COLLECTED_PKGS) {
                                     repo_pkgs[repo_pkg_count++] = next_arg;
                                 }
@@ -541,11 +542,11 @@ int runepkg_main(int argc, char *argv[]) {
 
 #ifdef ENABLE_CPP_FFI
                 if (repo_pkg_count > 0) {
-                    if (runepkg_repo_install_multiple(repo_pkgs, repo_pkg_count) == 0) {
-                        g_did_install = true;
+                    if (utility_repo_install_multiple(repo_pkgs, repo_pkg_count) == 0) {
+                        g_did_install = 1;
                         if (g_system_install_root) {
                             const char *prophecy_arch = g_active_profile ? g_active_profile->deb_host_arch : g_target_arch;
-                            runepkg_psychic_prophecy_check(g_system_install_root, prophecy_arch);
+                            utility_psychic_prophecy_check(g_system_install_root, prophecy_arch);
                         }
                     } else {
                         cli_failed = 1;
@@ -673,14 +674,14 @@ int runepkg_main(int argc, char *argv[]) {
 
                         printf("'%s' not installed... did you mean?\n\n", failed_packages[j]);
 
-                        suggestion_count = runepkg_util_get_package_suggestions(failed_packages[j], g_runepkg_db_dir, suggestions, 10);
+                        suggestion_count = utility_util_get_package_suggestions(failed_packages[j], g_utility_db_dir, suggestions, 10);
                         if (suggestion_count > 0) {
                             const char *items[10];
                             int k;
                             for (k = 0; k < suggestion_count; k++) {
                                 items[k] = suggestions[k];
                             }
-                            runepkg_util_print_columns(items, suggestion_count, "    ");
+                            utility_util_print_columns(items, suggestion_count, "    ");
                         }
 
                         free(failed_packages[j]);
@@ -708,13 +709,13 @@ int runepkg_main(int argc, char *argv[]) {
                         int ret = handle_status(argv[i + 2]);
                         if (ret != -2 && ret != 0) {
                             cli_failed = 1;
-                            runepkg_log_verbose("Error: Failed to get status for package '%s'.", argv[i + 2]);
+                            utility_log_verbose("Error: Failed to get status for package '%s'.", argv[i + 2]);
                         }
                         handle_list_files(argv[i + 2]);
                         i += 2;
                     } else {
                         cli_failed = 1;
-                        runepkg_log_verbose("Error: -s/--status with -L requires a package name.");
+                        utility_log_verbose("Error: -s/--status with -L requires a package name.");
                     }
                 } else if (next_arg[0] == '-' && (strcmp(next_arg, "-r") == 0 || strcmp(next_arg, "--remove") == 0)) {
                     if (i + 2 < argc && argv[i + 2][0] != '-') {
@@ -722,7 +723,7 @@ int runepkg_main(int argc, char *argv[]) {
                         int rem_ret;
                         if (ret != -2 && ret != 0) {
                             cli_failed = 1;
-                            runepkg_log_verbose("Error: Failed to get status for package '%s'.", argv[i + 2]);
+                            utility_log_verbose("Error: Failed to get status for package '%s'.", argv[i + 2]);
                         }
                         rem_ret = handle_remove(argv[i + 2]);
                         if (rem_ret == 0) {
@@ -734,19 +735,19 @@ int runepkg_main(int argc, char *argv[]) {
                         i += 2;
                     } else {
                         cli_failed = 1;
-                        runepkg_log_verbose("Error: -s/--status with -r requires a package name.");
+                        utility_log_verbose("Error: -s/--status with -r requires a package name.");
                     }
                 } else {
                     int ret = handle_status(argv[i + 1]);
                     if (ret != -2 && ret != 0) {
                         cli_failed = 1;
-                        runepkg_log_verbose("Error: Failed to get status for package '%s'.", argv[i + 1]);
+                        utility_log_verbose("Error: Failed to get status for package '%s'.", argv[i + 1]);
                     }
                     i++;
                 }
             } else {
                 cli_failed = 1;
-                runepkg_log_verbose("Error: -s/--status requires a package name.");
+                utility_log_verbose("Error: -s/--status requires a package name.");
             }
         } else if (strcmp(argv[i], "-L") == 0 || strcmp(argv[i], "--list-files") == 0 || strcmp(argv[i], "list-files") == 0) {
             if (i + 1 < argc) {
@@ -754,7 +755,7 @@ int runepkg_main(int argc, char *argv[]) {
                 i++;
             } else {
                 cli_failed = 1;
-                runepkg_log_verbose("Error: -L/--list-files requires a package name.");
+                utility_log_verbose("Error: -L/--list-files requires a package name.");
             }
         } else if (strcmp(argv[i], "-S") == 0 || strcmp(argv[i], "--search") == 0) {
             if (i + 1 < argc) {
@@ -762,7 +763,7 @@ int runepkg_main(int argc, char *argv[]) {
                 i++;
             } else {
                 cli_failed = 1;
-                runepkg_log_verbose("Error: -S/--search requires a file path pattern.");
+                utility_log_verbose("Error: -S/--search requires a file path pattern.");
             }
         } else if (strcmp(argv[i], "--print-config") == 0) {
             handle_print_config();
@@ -780,7 +781,7 @@ int runepkg_main(int argc, char *argv[]) {
             }
             if (i + 1 < argc && argv[i + 1][0] != '-') {
 #ifdef ENABLE_CPP_FFI
-                runepkg_repo_search(argv[i + 1]);
+                utility_repo_search(argv[i + 1]);
 #else
                 printf("Notice: Repository search requires a C++ build with networking enabled.\n");
                 printf("Rebuild with 'make all' to enable this feature.\n");
@@ -810,10 +811,10 @@ int runepkg_main(int argc, char *argv[]) {
                 }
             }
 
-            src = runepkg_util_resolve_build_target(src_arg, g_build_dir);
+            src = utility_util_resolve_build_target(src_arg, g_build_dir);
 
             if (src) {
-                if (runepkg_util_is_directory(src)) {
+                if (utility_util_is_directory(src)) {
                     handle_build(src, out);
                 } else {
                     fprintf(stderr, "\033[1;31mError:\033[0m '%s' is not a directory. Local build requires a directory.\n", src);
@@ -830,9 +831,9 @@ int runepkg_main(int argc, char *argv[]) {
                 cli_failed = 1;
             } else {
 #ifdef ENABLE_CPP_FFI
-                bool old_force = g_force_mode;
-                g_force_mode = true;
-                if (runepkg_repo_download_multiple(pkgs, pkg_count, false) != 0) {
+                int old_force = g_force_mode;
+                g_force_mode = 1;
+                if (utility_repo_download_multiple(pkgs, pkg_count, 0) != 0) {
                     cli_failed = 1;
                 }
                 g_force_mode = old_force;
@@ -849,9 +850,9 @@ int runepkg_main(int argc, char *argv[]) {
                 cli_failed = 1;
             } else {
 #ifdef ENABLE_CPP_FFI
-                bool old_force = g_force_mode;
-                g_force_mode = true;
-                if (runepkg_repo_build_depends_download_multiple(pkgs, pkg_count) != 0) {
+                int old_force = g_force_mode;
+                g_force_mode = 1;
+                if (utility_repo_build_depends_download_multiple(pkgs, pkg_count) != 0) {
                     cli_failed = 1;
                 }
                 g_force_mode = old_force;
@@ -868,9 +869,9 @@ int runepkg_main(int argc, char *argv[]) {
                 cli_failed = 1;
             } else {
 #ifdef ENABLE_CPP_FFI
-                bool old_force = g_force_mode;
-                g_force_mode = true;
-                if (runepkg_repo_download_multiple(pkgs, pkg_count, true) != 0) {
+                int old_force = g_force_mode;
+                g_force_mode = 1;
+                if (utility_repo_download_multiple(pkgs, pkg_count, 1) != 0) {
                     cli_failed = 1;
                 }
                 g_force_mode = old_force;
@@ -938,34 +939,34 @@ int runepkg_main(int argc, char *argv[]) {
             }
         } else if (strcmp(argv[i], "update") == 0) {
 #ifdef ENABLE_CPP_FFI
-            runepkg_update();
+            utility_update();
 #else
             printf("Notice: Repository synchronization requires a C++ build with networking enabled.\n");
             printf("Rebuild with 'make all' to enable this feature.\n");
 #endif
         } else if (strcmp(argv[i], "sync") == 0) {
             TransactionContext tx_ctx;
-            if (runepkg_fsm_init(&tx_ctx, "sync", "1.0") == 0) {
+            if (utility_fsm_init(&tx_ctx, "sync", "1.0") == 0) {
                 step_prepare(&tx_ctx);
-                runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_COMMITTING);
+                utility_fsm_transition(&tx_ctx, UTILITY_STATE_COMMITTING);
             }
-            if (runepkg_host_sync() == 0) {
+            if (utility_host_sync() == 0) {
                 printf("Host synchronization successful.\n");
                 step_commit(&tx_ctx);
-                runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_CLEANUP);
+                utility_fsm_transition(&tx_ctx, UTILITY_STATE_CLEANUP);
             } else {
                 cli_failed = 1;
                 printf("Host synchronization failed.\n");
-                runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_ROLLBACK);
+                utility_fsm_transition(&tx_ctx, UTILITY_STATE_ROLLBACK);
             }
             step_cleanup(&tx_ctx);
         } else if (strcmp(argv[i], "transactions") == 0) {
             if (i + 1 < argc && strcmp(argv[i + 1], "list") == 0) {
-                runepkg_fsm_list_transactions();
+                utility_fsm_list_transactions();
                 i++;
             } else if (i + 1 < argc && strcmp(argv[i + 1], "inspect") == 0) {
                 if (i + 2 < argc) {
-                    runepkg_fsm_inspect_transaction(argv[i + 2]);
+                    utility_fsm_inspect_transaction(argv[i + 2]);
                     i += 2;
                 } else {
                     printf("Error: transactions inspect requires a log filename or timestamp.\n");
@@ -973,8 +974,8 @@ int runepkg_main(int argc, char *argv[]) {
                     i++;
                 }
             } else {
-                int rec = runepkg_fsm_recover_orphaned_transactions();
-                printf("Transaction log directory: %s\n", g_log_dir ? g_log_dir : "/var/lib/runepkg_dir/log");
+                int rec = utility_fsm_recover_orphaned_transactions();
+                printf("Transaction log directory: %s\n", g_log_dir ? g_log_dir : "/var/lib/utility_dir/log");
                 if (rec > 0) {
                     printf("Audit complete: Recovered and cleaned %d orphaned transaction workspaces.\n", rec);
                 } else {
@@ -983,7 +984,7 @@ int runepkg_main(int argc, char *argv[]) {
             }
         } else if (strcmp(argv[i], "upgrade") == 0) {
 #ifdef ENABLE_CPP_FFI
-            runepkg_upgrade();
+            utility_upgrade();
 #else
             printf("Notice: Automatic upgrades require a C++ build with networking enabled.\n");
             printf("Rebuild with 'make all' to enable this feature.\n");
@@ -998,7 +999,7 @@ int runepkg_main(int argc, char *argv[]) {
             } else {
                 for (p = 0; p < pkg_count; p++) {
 #ifdef ENABLE_CPP_FFI
-                    if (runepkg_repo_info(pkgs[p]) != 0) {
+                    if (utility_repo_info(pkgs[p]) != 0) {
                         cli_failed = 1;
                     }
 #else
@@ -1021,12 +1022,12 @@ int runepkg_main(int argc, char *argv[]) {
         fflush(stderr);
     }
 
-    runepkg_cleanup();
+    utility_cleanup();
     return cli_failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
-#ifdef RUNEPKG_STANDALONE_BUILD
+#if defined(UTILITY_STANDALONE_BUILD) || defined(RUNEPKG_STANDALONE_BUILD)
 int main(int argc, char *argv[]) {
-    return runepkg_main(argc, argv);
+    return utility_main(argc, argv);
 }
 #endif

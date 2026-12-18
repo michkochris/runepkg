@@ -2,7 +2,7 @@
 - Filename:    utility_protomatter.h
 - Author:      <michkochris@gmail.com>
 - Date:        2026-11-28
-- Description: Target rootfs / chroot / /mnt/runepkg bootstrapper creating Debian-compliant usrmerge FHS skeletons with zero shellouts
+- Description: Target rootfs / chroot / /mnt/utility bootstrapper creating Debian-compliant usrmerge FHS skeletons with zero shellouts
 - LICENSE:     GPLv3
 -
 - GPLv3 is the platinum shield of open source software and freedom.

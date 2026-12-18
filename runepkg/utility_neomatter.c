@@ -202,7 +202,7 @@ utility_matter_status_t utility_neomatter_copy_file(
     }
 
     if (use_atomic) {
-        int n = snprintf(stage_path, sizeof(stage_path), "%s.runepkg.tmp.%ld",
+        int n = snprintf(stage_path, sizeof(stage_path), "%s.utility.tmp.%ld",
                          norm_dst, (long)getpid());
         if (n < 0 || (size_t)n >= sizeof(stage_path)) {
             return UTILITY_MATTER_ERR_OVERFLOW;

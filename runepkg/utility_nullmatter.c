@@ -2,7 +2,7 @@
 - Filename:    utility_nullmatter.c
 - Author:      <michkochris@gmail.com>
 - Date:        2026-11-28
-- Description: Clean-room ISO C89 multi-call applet dispatcher covering all 14 replaced utilities for runepkg and arch-utils
+- Description: Clean-room ISO C89 multi-call applet dispatcher covering all 14 replaced utilities for utility and arch-utils
 - LICENSE:     GPLv3
 -
 - GPLv3 is the platinum shield of open source software and freedom.
@@ -814,7 +814,7 @@ int utility_nullmatter_dispatch(
             return g_applets[i].fn(ctx, argc, argv);
         }
     }
-    fprintf(stderr, "runepkg-nullmatter: unknown utility '%s'\n", utility_name);
+    fprintf(stderr, "utility-nullmatter: unknown utility '%s'\n", utility_name);
     return 127;
 }
 

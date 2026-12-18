@@ -2,7 +2,7 @@
 - Filename:    utility_digestion.h
 - Author:      <michkochris@gmail.com>
 - Date:        2026-11-28
-- Description: Clean-room ISO C89 streaming MD5 (RFC 1321) and SHA-256 (FIPS 180-4) digest engine for runepkg and arch-utils
+- Description: Clean-room ISO C89 streaming MD5 (RFC 1321) and SHA-256 (FIPS 180-4) digest engine for utility and arch-utils
 - LICENSE:     GPLv3
 -
 - GPLv3 is the platinum shield of open source software and freedom.

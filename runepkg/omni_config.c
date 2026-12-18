@@ -46,29 +46,29 @@ char *g_utility_lists_dir = NULL;
 char *g_download_dir = NULL;
 char *g_build_dir = NULL;
 
-bool g_verbose_mode = false;
-bool g_force_mode = false;
-bool g_completion_mode = false;
-bool g_did_install = false;
-bool g_debug_mode = false;
-bool g_auto_confirm_deps = false;
-bool g_auto_confirm_siblings = false;
-bool g_asked_siblings = false;
+int g_verbose_mode = 0;
+int g_force_mode = 0;
+int g_completion_mode = 0;
+int g_did_install = 0;
+int g_debug_mode = 0;
+int g_auto_confirm_deps = 0;
+int g_auto_confirm_siblings = 0;
+int g_asked_siblings = 0;
 char *g_debs_dir = NULL;
 char *g_target_sysroot = NULL;
 char *g_target_install_dir = NULL; /* Legacy alias pointing to g_target_sysroot */
 char *g_target_arch = NULL;
 char *g_log_dir = NULL;
 char *g_dpkg_host = NULL;
-bool g_md5_checks = true;
-bool g_verify_signatures = false;
+int g_md5_checks = 1;
+int g_verify_signatures = 0;
 
 RuneSource **g_sources = NULL;
 int g_sources_count = 0;
 
-bool g_cleanup_extract_dirs = true;
-bool g_batch_mode = false;
-bool g_bootstrap_mode = false;
+int g_cleanup_extract_dirs = 1;
+int g_batch_mode = 0;
+int g_bootstrap_mode = 0;
 struct utility_hash_table *g_batch_planned_packages = NULL;
 
 ActiveState g_active_state = {NULL, NULL, NULL, NULL, 0};
@@ -301,7 +301,7 @@ const char *omni_config_resolve_target(const char *cli_target) {
 }
 
 /* --- External Global Variables --- */
-extern bool g_verbose_mode;
+extern int g_verbose_mode;
 
 /* --- Profile Management --- */
 
@@ -599,7 +599,7 @@ void omni_config_register_directory(const char *config_path) {
     char **lines = NULL;
     int line_count = 0;
     char buffer[PATH_MAX * 2];
-    bool found = false;
+    int found = 0;
     int i;
 
     if (!registry_path || !config_path) {
@@ -634,7 +634,7 @@ void omni_config_register_directory(const char *config_path) {
                 free(lines[i]);
                 snprintf(buffer, sizeof(buffer), "%s = %s\n", cwd, config_path);
                 lines[i] = strdup(buffer);
-                found = true;
+                found = 1;
                 free(trimmed);
                 break;
             }
@@ -713,7 +713,7 @@ int omni_config_load(void) {
         g_build_dir = utility_util_concat_path(g_utility_base_dir, "build_dir");
         g_debs_dir = utility_util_concat_path(g_utility_base_dir, "debs");
         g_log_dir = utility_util_concat_path(g_utility_base_dir, "log_dir");
-        g_md5_checks = true;
+        g_md5_checks = 1;
     } else {
         char *cleanup_val, *md5_checks_val, *verify_sigs_val;
         omni_config_cleanup();
@@ -747,9 +747,9 @@ int omni_config_load(void) {
         cleanup_val = utility_util_get_config_value(config_file_path, "cleanup", '=');
         md5_checks_val = utility_util_get_config_value(config_file_path, "md5_checks", '=');
         verify_sigs_val = utility_util_get_config_value(config_file_path, "gpg_check", '=');
-        g_cleanup_extract_dirs = utility_util_parse_yes_no(cleanup_val, true);
-        g_md5_checks = utility_util_parse_yes_no(md5_checks_val, true);
-        g_verify_signatures = utility_util_parse_yes_no(verify_sigs_val, true);
+        g_cleanup_extract_dirs = utility_util_parse_yes_no(cleanup_val, 1);
+        g_md5_checks = utility_util_parse_yes_no(md5_checks_val, 1);
+        g_verify_signatures = utility_util_parse_yes_no(verify_sigs_val, 1);
         free(cleanup_val); free(md5_checks_val); free(verify_sigs_val);
         omni_config_load_sources(config_file_path);
     }

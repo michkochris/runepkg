@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_portable.h
+- Filename:    utility_portable.h
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-04
 - Description: Cross-platform portability definitions and C89/C90 standard compatibility layer
@@ -11,8 +11,8 @@
 -
  ******************************************************************************/
 
-#ifndef RUNEPKG_PORTABLE_H
-#define RUNEPKG_PORTABLE_H
+#ifndef UTILITY_PORTABLE_H
+#define UTILITY_PORTABLE_H
 
 /* Detect C99 or later */
 #if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) || defined(__GNUC__) || defined(__clang__)
@@ -27,8 +27,8 @@
 #ifndef __cplusplus
 /* Boolean type for C89 */
 typedef int bool;
-#define true 1
-#define false 0
+#define 1 1
+#define 0 0
 #endif
 
 /* Fixed-width integers for C89 (common 32/64 bit platforms) */
@@ -51,4 +51,4 @@ typedef long long          int64_t;
 #define SIZE_MAX ((size_t)-1)
 #endif
 
-#endif /* RUNEPKG_PORTABLE_H */
+#endif /* UTILITY_PORTABLE_H */

@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_TRUEMATTER_H
-#define RUNEPKG_TRUEMATTER_H
+#ifndef UTILITY_TRUEMATTER_H
+#define UTILITY_TRUEMATTER_H
 
 #include "utility_truematter.h"
 
-#define runepkg_truematter_purge utility_truematter_purge
-#define runepkg_truematter_plunger utility_truematter_plunger
-#define runepkg_truematter_validate_deb_meta utility_truematter_validate_deb_meta
-#define runepkg_truematter_validate_payload utility_truematter_validate_payload
-#define runepkg_truematter_assert_boundary utility_truematter_assert_boundary
-#define runepkg_truematter_shield_check utility_truematter_shield_check
-#define runepkg_truematter_probe_environment utility_truematter_probe_environment
+#define utility_truematter_purge utility_truematter_purge
+#define utility_truematter_plunger utility_truematter_plunger
+#define utility_truematter_validate_deb_meta utility_truematter_validate_deb_meta
+#define utility_truematter_validate_payload utility_truematter_validate_payload
+#define utility_truematter_assert_boundary utility_truematter_assert_boundary
+#define utility_truematter_shield_check utility_truematter_shield_check
+#define utility_truematter_probe_environment utility_truematter_probe_environment
 
-#endif /* RUNEPKG_TRUEMATTER_H */
+#endif /* UTILITY_TRUEMATTER_H */

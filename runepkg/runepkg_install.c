@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_install.c
+- Filename:    utility_install.c
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-04
 - Description: Low-level .deb package unpacking, binary installation engine, and file extraction dispatcher
@@ -11,24 +11,25 @@
 -
  ******************************************************************************/
 
-#include "runepkg_portable.h"
-#include "runepkg_defensive.h"
-#include "runepkg_state.h"
+#include "utility_portable.h"
+#include "utility_defensive.h"
+#include "omni_state.h"
 #include "runepkg_install.h"
-#include "runepkg_config.h"
+#include "omni_config.h"
 #include "runepkg_util.h"
-#include "runepkg_pack.h"
-#include "runepkg_hash.h"
-#include "runepkg_storage.h"
+#include "utility_package.h"
+#include "utility_hashtable.h"
+#include "omni_storage.h"
 #include "runepkg_crypto.h"
 #include "runepkg_handle.h"
-#include "runepkg_digest.h"
+#include "utility_digestion.h"
+#include "utility_host.h"
 #include "runepkg_host.h"
 #include "utility_antimatter.h"
-#include "runepkg_psychic.h"
+#include "utility_psychic.h"
 
 #ifdef ENABLE_CPP_FFI
-#include "runepkg_cpp_ffi.h"
+#include "utility_cpp_ffi.h"
 #endif
 
 #include <stdio.h>
@@ -54,22 +55,22 @@ static void supersede_host_dummy_packages(const PkgInfo *pkg_info) {
     char pattern[PATH_MAX];
     glob_t glob_res;
 
-    if (!pkg_info || !pkg_info->package_name || !g_runepkg_db_dir) return;
+    if (!pkg_info || !pkg_info->package_name || !g_utility_db_dir) return;
 
     /* Case 1: Purge host dummy package directory matching pkg_info->package_name */
-    snprintf(pattern, sizeof(pattern), "%s/host/%s-*", g_runepkg_db_dir, pkg_info->package_name);
+    snprintf(pattern, sizeof(pattern), "%s/host/%s-*", g_utility_db_dir, pkg_info->package_name);
     if (glob(pattern, 0, NULL, &glob_res) == 0) {
         size_t i;
         for (i = 0; i < glob_res.gl_pathc; i++) {
-            runepkg_util_log_verbose("[install] Native install superseding host dummy: %s", glob_res.gl_pathv[i]);
-            runepkg_storage_remove_directory_tree(glob_res.gl_pathv[i]);
+            utility_util_log_verbose("[install] Native install superseding host dummy: %s", glob_res.gl_pathv[i]);
+            utility_storage_remove_directory_tree(glob_res.gl_pathv[i]);
         }
         globfree(&glob_res);
     }
-    snprintf(pattern, sizeof(pattern), "%s/host/%s", g_runepkg_db_dir, pkg_info->package_name);
-    if (runepkg_util_file_exists(pattern)) {
-        runepkg_util_log_verbose("[install] Native install superseding unversioned host dummy: %s", pattern);
-        runepkg_storage_remove_directory_tree(pattern);
+    snprintf(pattern, sizeof(pattern), "%s/host/%s", g_utility_db_dir, pkg_info->package_name);
+    if (utility_util_file_exists(pattern)) {
+        utility_util_log_verbose("[install] Native install superseding unversioned host dummy: %s", pattern);
+        utility_storage_remove_directory_tree(pattern);
     }
 
     /* Case 2: Purge host dummy package directories for virtual packages provided by pkg_info */
@@ -79,18 +80,18 @@ static void supersede_host_dummy_packages(const PkgInfo *pkg_info) {
             char *ptoken, *psave = NULL;
             ptoken = strtok_r(pcopy, ",", &psave);
             while (ptoken) {
-                char *vname = runepkg_util_trim_whitespace(ptoken);
+                char *vname = utility_util_trim_whitespace(ptoken);
                 if (vname && vname[0] != '\0') {
                     char *paren = strchr(vname, '(');
                     if (paren) *paren = '\0';
-                    vname = runepkg_util_trim_whitespace(vname);
+                    vname = utility_util_trim_whitespace(vname);
                     if (vname && vname[0] != '\0') {
-                        snprintf(pattern, sizeof(pattern), "%s/host/%s-*", g_runepkg_db_dir, vname);
+                        snprintf(pattern, sizeof(pattern), "%s/host/%s-*", g_utility_db_dir, vname);
                         if (glob(pattern, 0, NULL, &glob_res) == 0) {
                             size_t i;
                             for (i = 0; i < glob_res.gl_pathc; i++) {
-                                runepkg_util_log_verbose("[install] Native install superseding virtual dummy: %s", glob_res.gl_pathv[i]);
-                                runepkg_storage_remove_directory_tree(glob_res.gl_pathv[i]);
+                                utility_util_log_verbose("[install] Native install superseding virtual dummy: %s", glob_res.gl_pathv[i]);
+                                utility_storage_remove_directory_tree(glob_res.gl_pathv[i]);
                             }
                             globfree(&glob_res);
                         }
@@ -103,25 +104,25 @@ static void supersede_host_dummy_packages(const PkgInfo *pkg_info) {
     }
 }
 
-int runepkg_execute_maintainer_script(const char *script_path, const PkgInfo *pkg_info, const char *action) {
+int utility_execute_maintainer_script(const char *script_path, const PkgInfo *pkg_info, const char *action) {
     char *script_name;
     int ret;
 
-    if (!script_path || !runepkg_util_file_exists(script_path)) return 0;
+    if (!script_path || !utility_util_file_exists(script_path)) return 0;
 
     /* Absolute Tooling Philosophy: Skip third-party Debian maintainer scripts by default
      * to prevent upstream package scripts from mutating or breaking critical host symlinks (like /usr/bin/ld).
-     * Only execute if explicitly requested via RUNEPKG_EXECUTE_SCRIPTS=1. */
-    if (!getenv("RUNEPKG_EXECUTE_SCRIPTS")) {
+     * Only execute if explicitly requested via UTILITY_EXECUTE_SCRIPTS=1. */
+    if (!getenv("UTILITY_EXECUTE_SCRIPTS")) {
         script_name = basename((char*)script_path);
-        runepkg_util_log_verbose("[absolute mode] Skipping maintainer script %s for %s (%s)\n",
+        utility_util_log_verbose("[absolute mode] Skipping maintainer script %s for %s (%s)\n",
                script_name, pkg_info->package_name, action);
         return 0;
     }
 
     script_name = basename((char*)script_path);
     printf("\033[1;33m[warning]\033[0m Running %s for %s (%s)...\n", script_name, pkg_info->package_name, action);
-    runepkg_util_log_verbose("Executing maintainer script %s for %s (%s)\n", script_name, pkg_info->package_name, action);
+    utility_util_log_verbose("Executing maintainer script %s for %s (%s)\n", script_name, pkg_info->package_name, action);
 
     /* Set environment variables */
     setenv("DPKG_MAINTSCRIPT_PACKAGE", pkg_info->package_name, 1);
@@ -132,7 +133,7 @@ int runepkg_execute_maintainer_script(const char *script_path, const PkgInfo *pk
     /* Set DPKG_ROOT if we are not installing to actual system root */
     if (g_system_install_root && strcmp(g_system_install_root, "/") != 0) {
         setenv("DPKG_ROOT", g_system_install_root, 1);
-        runepkg_util_log_verbose("Set DPKG_ROOT=%s for relocatable script execution\n", g_system_install_root);
+        utility_util_log_verbose("Set DPKG_ROOT=%s for relocatable script execution\n", g_system_install_root);
     }
 
     {
@@ -142,7 +143,7 @@ int runepkg_execute_maintainer_script(const char *script_path, const PkgInfo *pk
         argv[2] = (char*)action;
         argv[3] = (char*)(pkg_info && pkg_info->version ? pkg_info->version : "");
         argv[4] = NULL;
-        ret = runepkg_util_execute_command("/bin/sh", argv);
+        ret = utility_util_execute_command("/bin/sh", argv);
     }
 
     unsetenv("DPKG_MAINTSCRIPT_PACKAGE");
@@ -152,12 +153,12 @@ int runepkg_execute_maintainer_script(const char *script_path, const PkgInfo *pk
     unsetenv("DPKG_ROOT");
 
     if (ret != 0) {
-        runepkg_util_error("Maintainer script %s failed with status %d\n", script_name, ret);
+        utility_util_error("Maintainer script %s failed with status %d\n", script_name, ret);
     }
     return ret;
 }
 
-int runepkg_install_verify_md5(const PkgInfo *pkg_info) {
+int utility_install_verify_md5(const PkgInfo *pkg_info) {
     char *md5sums_path;
     FILE *f;
     char *line = NULL;
@@ -166,10 +167,10 @@ int runepkg_install_verify_md5(const PkgInfo *pkg_info) {
 
     if (!pkg_info || !pkg_info->control_dir_path || !pkg_info->data_dir_path) return -1;
 
-    md5sums_path = runepkg_util_concat_path(pkg_info->control_dir_path, "md5sums");
+    md5sums_path = utility_util_concat_path(pkg_info->control_dir_path, "md5sums");
 
-    if (!runepkg_util_file_exists(md5sums_path)) {
-        runepkg_util_log_verbose("No md5sums file found for %s, skipping verification.\n", pkg_info->package_name);
+    if (!utility_util_file_exists(md5sums_path)) {
+        utility_util_log_verbose("No md5sums file found for %s, skipping verification.\n", pkg_info->package_name);
         free(md5sums_path);
         return 0;
     }
@@ -180,7 +181,7 @@ int runepkg_install_verify_md5(const PkgInfo *pkg_info) {
         return -1;
     }
 
-    runepkg_util_log_verbose("Verifying MD5 checksums for %s...\n", pkg_info->package_name);
+    utility_util_log_verbose("Verifying MD5 checksums for %s...\n", pkg_info->package_name);
 
     line = malloc(1024);
     line_cap = 1024;
@@ -197,7 +198,7 @@ int runepkg_install_verify_md5(const PkgInfo *pkg_info) {
 
         if (strlen(line) < 35) continue;
 
-        runepkg_util_safe_strncpy(expected_md5, line, 33);
+        utility_util_safe_strncpy(expected_md5, line, 33);
         expected_md5[32] = '\0';
 
         /* Path starts after hash and two spaces (usually) */
@@ -220,7 +221,7 @@ int runepkg_install_verify_md5(const PkgInfo *pkg_info) {
 
         if (*rel_path == '\0') continue;
 
-        full_path = runepkg_util_concat_path(pkg_info->data_dir_path, rel_path);
+        full_path = utility_util_concat_path(pkg_info->data_dir_path, rel_path);
 
         /* Skip non-regular files: MD5 checksums in Debian packages only apply to regular files. */
         if (lstat(full_path, &st) == 0 && !S_ISREG(st.st_mode)) {
@@ -228,21 +229,21 @@ int runepkg_install_verify_md5(const PkgInfo *pkg_info) {
             continue;
         }
 
-        if (runepkg_digest_file_md5(full_path, actual_md5) != 0) {
+        if (utility_digest_file_md5(full_path, actual_md5) != 0) {
             /* Check if file exists; if it doesn't, it's a real integrity error. */
             if (lstat(full_path, &st) == 0 && !S_ISREG(st.st_mode)) {
                 free(full_path);
                 continue;
             }
             perror("MD5 computation error");
-            runepkg_util_error("Failed to compute MD5 for %s\n", full_path);
+            utility_util_error("Failed to compute MD5 for %s\n", full_path);
             free(full_path);
             errors++;
             continue;
         }
 
         if (strcmp(expected_md5, actual_md5) != 0) {
-            runepkg_util_error("MD5 mismatch for %s: expected %s, got %s\n", rel_path, expected_md5, actual_md5);
+            utility_util_error("MD5 mismatch for %s: expected %s, got %s\n", rel_path, expected_md5, actual_md5);
             errors++;
         }
         free(full_path);
@@ -257,7 +258,7 @@ int runepkg_install_verify_md5(const PkgInfo *pkg_info) {
                pkg_info->package_name);
         return 0;
     } else {
-        runepkg_util_error("MD5 verification failed with %d errors for %s.\n", errors, pkg_info->package_name);
+        utility_util_error("MD5 verification failed with %d errors for %s.\n", errors, pkg_info->package_name);
         return -1;
     }
 }
@@ -287,25 +288,25 @@ static int perform_file_install(const char *src, const char *dst) {
          (strcmp(dst, "/bin") == 0 || strcmp(dst, "/sbin") == 0 ||
           strcmp(dst, "/lib") == 0 || strcmp(dst, "/lib64") == 0 ||
           strcmp(dst, "/lib32") == 0 || strcmp(dst, "/libx32") == 0))) {
-        runepkg_util_log_verbose("[install] Preserving critical usrmerge symlink at %s\n", dst);
+        utility_util_log_verbose("[install] Preserving critical usrmerge symlink at %s\n", dst);
         return 0;
     }
 
     /* Canonicalize destination path through Usr-Merge symlinks */
-    runepkg_util_canonicalize_usrmerge_path(dst, canon_dst, sizeof(canon_dst));
+    utility_util_canonicalize_usrmerge_path(dst, canon_dst, sizeof(canon_dst));
     dst = canon_dst;
 
     /* Ensure parent directories exist inside system install root */
     dst_copy = strdup(dst);
     if (dst_copy) {
         char *parent = dirname(dst_copy);
-        if (parent) runepkg_util_create_dir_recursive(parent, 0755);
+        if (parent) utility_util_create_dir_recursive(parent, 0755);
         free(dst_copy);
     }
 
     /* Security Check: Ensure destination is within system install root */
-    if (g_system_install_root && runepkg_util_is_path_under_dir(dst, g_system_install_root) == 0) {
-        runepkg_util_error("Security: Attempted to install file outside root: %s\n", dst);
+    if (g_system_install_root && utility_util_is_path_under_dir(dst, g_system_install_root) == 0) {
+        utility_util_error("Security: Attempted to install file outside root: %s\n", dst);
         return -1;
     }
 
@@ -321,11 +322,11 @@ static int perform_file_install(const char *src, const char *dst) {
                 strcmp(dst, "/lib") == 0 || strcmp(dst, "/lib64") == 0 ||
                 strcmp(dst, "/usr/bin") == 0 || strcmp(dst, "/usr/sbin") == 0 ||
                 strcmp(dst, "/usr/lib") == 0 || strcmp(dst, "/usr/lib64") == 0) {
-                runepkg_util_log_verbose("[install] Preserving critical usrmerge symlink at %s\n", dst);
+                utility_util_log_verbose("[install] Preserving critical usrmerge symlink at %s\n", dst);
                 return 0;
             }
         }
-        if (runepkg_util_create_dir_recursive(dst, 0755) != 0) {
+        if (utility_util_create_dir_recursive(dst, 0755) != 0) {
             fprintf(stderr, "\033[1;31m[file error]\033[0m Failed to create directory: %s\n", dst);
             return -1;
         }
@@ -336,7 +337,7 @@ static int perform_file_install(const char *src, const char *dst) {
         }
         chmod(dst, st.st_mode & 07777);
     } else if (S_ISREG(st.st_mode)) {
-        TransactionContext *ctx = runepkg_get_current_tx();
+        TransactionContext *ctx = utility_get_current_tx();
         if (ctx) {
             struct stat dst_st;
             if (lstat(dst, &dst_st) == 0) {
@@ -344,24 +345,24 @@ static int perform_file_install(const char *src, const char *dst) {
                     char backup_path[PATH_MAX];
                     const char *base_name = strrchr(dst, '/');
                     base_name = base_name ? base_name + 1 : dst;
-                    runepkg_secure_snprintf(backup_path, sizeof(backup_path),
+                    utility_secure_snprintf(backup_path, sizeof(backup_path),
                         "%s/%s.%ld.bak", ctx->staging_dir, base_name, (long)time(NULL));
-                    if (runepkg_util_copy_file(dst, backup_path) == 0) {
-                        runepkg_journal_record_overwrite(ctx, dst, backup_path);
+                    if (utility_util_copy_file(dst, backup_path) == 0) {
+                        utility_journal_record_overwrite(ctx, dst, backup_path);
                     } else {
                         fprintf(stderr, "\033[1;31m[backup error]\033[0m Failed to create backup for %s\n", dst);
                         return -1;
                     }
                 }
             } else {
-                runepkg_journal_record_create(ctx, dst);
+                utility_journal_record_create(ctx, dst);
             }
         }
 
         dst_copy = strdup(dst);
         if (dst_copy) {
             char *parent = dirname(dst_copy);
-            if (parent) runepkg_util_create_dir_recursive(parent, 0755);
+            if (parent) utility_util_create_dir_recursive(parent, 0755);
             free(dst_copy);
         }
         {
@@ -376,22 +377,22 @@ static int perform_file_install(const char *src, const char *dst) {
         /* Atomic regular file installation via temporary staging write & rename(2) */
         {
             char tmp_file[PATH_MAX];
-            runepkg_secure_snprintf(tmp_file, sizeof(tmp_file), "%s.runepkg_tmp_%d", dst, (int)getpid());
+            utility_secure_snprintf(tmp_file, sizeof(tmp_file), "%s.utility_tmp_%d", dst, (int)getpid());
             unlink(tmp_file);
-            if (runepkg_util_copy_file(src, tmp_file) == 0) {
+            if (utility_util_copy_file(src, tmp_file) == 0) {
                 if (chmod(tmp_file, st.st_mode & 07777) == 0 && (getuid() != 0 || chown(tmp_file, st.st_uid, st.st_gid) == 0)) {
                     /* ignore non-fatal chown/chmod */
                 }
                 if (rename(tmp_file, dst) != 0) {
                     unlink(tmp_file);
-                    if (runepkg_util_copy_file(src, dst) != 0) {
+                    if (utility_util_copy_file(src, dst) != 0) {
                         fprintf(stderr, "\033[1;31m[file error]\033[0m Failed to copy file: %s\n", dst);
                         return -1;
                     }
                 }
             } else {
                 unlink(tmp_file);
-                if (runepkg_util_copy_file(src, dst) != 0) {
+                if (utility_util_copy_file(src, dst) != 0) {
                     fprintf(stderr, "\033[1;31m[file error]\033[0m Failed to copy file: %s\n", dst);
                     return -1;
                 }
@@ -406,29 +407,29 @@ static int perform_file_install(const char *src, const char *dst) {
             /* Security: Block absolute symlinks unless g_system_install_root is "/"
              * Alternate root mode: logged via verbose channel to keep installation output pristine and zero-warning. */
             if (link_target[0] == '/' && g_system_install_root && strcmp(g_system_install_root, "/") != 0) {
-                runepkg_util_log_verbose("Alternate root absolute symlink: %s -> %s\n", dst, link_target);
+                utility_util_log_verbose("Alternate root absolute symlink: %s -> %s\n", dst, link_target);
             } else if (strstr(link_target, "..")) {
-                runepkg_util_log_verbose("Warning: Relative symlink contains '..': %s -> %s\n", dst, link_target);
+                utility_util_log_verbose("Warning: Relative symlink contains '..': %s -> %s\n", dst, link_target);
             }
 
             {
                 dst_copy = strdup(dst);
                 if (dst_copy) {
                     char *parent = dirname(dst_copy);
-                    if (parent) runepkg_util_create_dir_recursive(parent, 0755);
+                    if (parent) utility_util_create_dir_recursive(parent, 0755);
                     free(dst_copy);
                 }
             }
             /* Atomic symlink replacement via temporary symlink & rename(2) */
             {
                 char tmp_symlink[PATH_MAX];
-                runepkg_secure_snprintf(tmp_symlink, sizeof(tmp_symlink), "%s.runepkg_tmp_%d", dst, (int)getpid());
+                utility_secure_snprintf(tmp_symlink, sizeof(tmp_symlink), "%s.utility_tmp_%d", dst, (int)getpid());
                 unlink(tmp_symlink);
                 if (symlink(link_target, tmp_symlink) == 0) {
                     if (rename(tmp_symlink, dst) != 0) {
                         struct stat dst_st;
                         if (lstat(dst, &dst_st) == 0 && S_ISDIR(dst_st.st_mode) && !S_ISLNK(dst_st.st_mode)) {
-                            runepkg_storage_remove_directory_tree(dst);
+                            utility_storage_remove_directory_tree(dst);
                         } else {
                             unlink(dst);
                         }
@@ -464,7 +465,7 @@ void* install_single_file(void *arg) {
     pthread_mutex_t *mutex = args->mutex;
 
     if (args->tx) {
-        runepkg_set_current_tx(args->tx);
+        utility_set_current_tx(args->tx);
         if (args->tx->abort_requested) {
             pthread_mutex_lock(mutex);
             (*error_count)++;
@@ -490,32 +491,32 @@ int handle_install(const char *deb_file_path) {
     TransactionContext tx_ctx;
     int ret;
 
-    if (runepkg_fsm_init(&tx_ctx, deb_file_path ? deb_file_path : "unknown", "1.0") == 0) {
+    if (utility_fsm_init(&tx_ctx, deb_file_path ? deb_file_path : "unknown", "1.0") == 0) {
         step_prepare(&tx_ctx);
-        runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_STAGING);
+        utility_fsm_transition(&tx_ctx, UTILITY_STATE_STAGING);
     }
 
     ret = handle_install_internal(deb_file_path, 1);
 
     if (ret == 0) {
-        runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_COMMITTING);
+        utility_fsm_transition(&tx_ctx, UTILITY_STATE_COMMITTING);
         step_commit(&tx_ctx);
-        runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_CLEANUP);
+        utility_fsm_transition(&tx_ctx, UTILITY_STATE_CLEANUP);
         step_cleanup(&tx_ctx);
     } else {
-        runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_ROLLBACK);
-        runepkg_log_fail("Package installation failed", tx_ctx.log_dir);
+        utility_fsm_transition(&tx_ctx, UTILITY_STATE_ROLLBACK);
+        utility_log_fail("Package installation failed", tx_ctx.log_dir);
         step_rollback(&tx_ctx);
         step_cleanup(&tx_ctx);
     }
 
-    g_auto_confirm_deps = false;
-    g_auto_confirm_siblings = false;
-    g_asked_siblings = false;
+    g_auto_confirm_deps = 0;
+    g_auto_confirm_siblings = 0;
+    g_asked_siblings = 0;
     return ret;
 }
 
-int runepkg_install_batch_item(const char *deb_file_path) {
+int utility_install_batch_item(const char *deb_file_path) {
     return handle_install_internal(deb_file_path, 0);
 }
 
@@ -531,7 +532,7 @@ int calculate_optimal_threads(void) {
 void handle_install_stdin(void) {
     char line[PATH_MAX * 2];
     while (fgets(line, sizeof(line), stdin) != NULL) {
-        char *trimmed = runepkg_util_trim_whitespace(line);
+        char *trimmed = utility_util_trim_whitespace(line);
         char *token;
         if (!trimmed || trimmed[0] == '\0' || trimmed[0] == '#') {
             continue;
@@ -558,7 +559,7 @@ void handle_install_listfile(const char *path) {
     }
 
     while (fgets(line, sizeof(line), fp) != NULL) {
-        char *trimmed = runepkg_util_trim_whitespace(line);
+        char *trimmed = utility_util_trim_whitespace(line);
         char *token;
         if (!trimmed || trimmed[0] == '\0' || trimmed[0] == '#') {
             continue;
@@ -672,29 +673,29 @@ typedef struct {
 
 static void clandestine_spider_recursive(const char *deb_path, SiblingCollection *coll, const char *origin_deb_path) {
     PkgInfo info;
-    Dependency **deps;
+    utility_tri_pkg_dep_t **deps;
 
-    runepkg_pack_init_package_info(&info);
-    if (runepkg_pack_extract_and_collect_info(deb_path, g_control_dir, &info) != 0) {
-        runepkg_pack_free_package_info(&info);
+    utility_pack_init_package_info(&info);
+    if (utility_pack_extract_and_collect_info(deb_path, g_control_dir, &info) != 0) {
+        utility_pack_free_package_info(&info);
         return;
     }
 
-    deps = parse_depends_with_constraints(info.depends);
+    deps = utility_tri_pkg_dep_parse(info.depends);
     if (deps) {
         int i;
         for (i = 0; deps[i]; i++) {
-            bool already = false;
+            int already = 0;
             int k;
             char *sibling;
 
             for (k = 0; k < coll->count; k++) {
-                if (strcmp(coll->names[k], deps[i]->package) == 0) { already = true; break; }
+                if (strcmp(coll->names[k], deps[i]->package) == 0) { already = 1; break; }
             }
             if (already) continue;
 
-            if (runepkg_hash_search(runepkg_main_hash_table, deps[i]->package)) continue;
-            if (installing_packages && runepkg_hash_search(installing_packages, deps[i]->package)) continue;
+            if (utility_hash_search(utility_main_hash_table, deps[i]->package)) continue;
+            if (installing_packages && utility_hash_search(installing_packages, deps[i]->package)) continue;
 
             sibling = clandestine_find_sibling(deps[i]->package, origin_deb_path);
             if (sibling) {
@@ -720,9 +721,9 @@ static void clandestine_spider_recursive(const char *deb_path, SiblingCollection
 
     /* Only clean up if this ISN'T the same file the main installer is using */
     if (strcmp(deb_path, origin_deb_path) != 0) {
-        runepkg_pack_cleanup_extraction_workspace(&info);
+        utility_pack_cleanup_extraction_workspace(&info);
     }
-    runepkg_pack_free_package_info(&info);
+    utility_pack_free_package_info(&info);
 }
 
 int clandestine_handle_install(const char *pkg_name, const char *origin_deb_path, char ***attempted_list, int *attempted_count) {
@@ -742,10 +743,10 @@ int clandestine_handle_install(const char *pkg_name, const char *origin_deb_path
             {
                 char resp[16];
                 if (fgets(resp, sizeof(resp), stdin) && (resp[0] == 'y' || resp[0] == 'Y')) {
-                    g_auto_confirm_siblings = true;
+                    g_auto_confirm_siblings = 1;
                 }
             }
-            g_asked_siblings = true;
+            g_asked_siblings = 1;
         }
         if (!g_auto_confirm_siblings) {
             /* User declined sibling installation */
@@ -790,7 +791,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
 
     clock_gettime(CLOCK_MONOTONIC, &start_time);
 
-    runepkg_log_verbose("Installing package from: %s\n", deb_file_path);
+    utility_log_verbose("Installing package from: %s\n", deb_file_path);
 
     /* Handle patterns */
     if (strstr(deb_file_path, ".deb") == NULL) {
@@ -799,7 +800,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         int found = 0;
 
         if (strstr(deb_file_path, "*") != NULL) {
-            runepkg_secure_strcpy(pattern, sizeof(pattern), deb_file_path);
+            utility_defensive_secure_strcpy(pattern, sizeof(pattern), deb_file_path);
         } else {
             snprintf(pattern, sizeof(pattern), "%s*.deb", deb_file_path);
         }
@@ -819,7 +820,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
             } else if (g_download_dir) {
                 /* Try with download_dir/ prefix and architecture subdirectories */
                 char download_pattern[PATH_MAX];
-                bool found_deb = false;
+                int found_deb = 0;
                 if (strstr(deb_file_path, "*") != NULL) {
                     snprintf(download_pattern, sizeof(download_pattern), "%s/%s", g_download_dir, deb_file_path);
                 } else {
@@ -827,7 +828,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                 }
                 if (glob(download_pattern, 0, NULL, &globbuf) == 0 && globbuf.gl_pathc > 0) {
                     found = 1;
-                    found_deb = true;
+                    found_deb = 1;
                 }
                 if (!found_deb) {
                     const char *subdirs[] = {"amd64", "arm64", "i386", "armhf", "all", "noarch"};
@@ -861,7 +862,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         const char *baseptr = strrchr(deb_file_path, '/');
         const char *base = baseptr ? baseptr + 1 : deb_file_path;
         char base_copy[PATH_MAX];
-        runepkg_secure_strcpy(base_copy, sizeof(base_copy), base);
+        utility_defensive_secure_strcpy(base_copy, sizeof(base_copy), base);
         {
             char *dot = strrchr(base_copy, '.');
             if (dot && strcmp(dot, ".deb") == 0) {
@@ -882,20 +883,20 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                             memcpy(ver_buf, u1 + 1, ver_len);
                             ver_buf[ver_len] = '\0';
 
-                            if (runepkg_main_hash_table) installed = runepkg_hash_search(runepkg_main_hash_table, name_buf);
-                            if (!installed && installing_packages) installed = runepkg_hash_search(installing_packages, name_buf);
+                            if (utility_main_hash_table) installed = utility_hash_search(utility_main_hash_table, name_buf);
+                            if (!installed && installing_packages) installed = utility_hash_search(installing_packages, name_buf);
                             if (installed && installed->version && strcmp(installed->version, ver_buf) == 0) {
-                                if (runepkg_hash_search(runepkg_main_hash_table, name_buf)) {
+                                if (utility_hash_search(utility_main_hash_table, name_buf)) {
                                         if (!g_force_mode) {
                                             if (is_top_level) {
                                                 printf("Package %s is already installed (%s), skipping. Use -f/--force to reinstall.\n", name_buf, ver_buf);
                                             } else {
-                                                runepkg_log_verbose("Package %s already on target version (%s), skipping redundant force install.\n", name_buf, ver_buf);
+                                                utility_log_verbose("Package %s already on target version (%s), skipping redundant force install.\n", name_buf, ver_buf);
                                             }
                                             return 0;
                                         }
                                 } else {
-                                    runepkg_log_verbose("Package %s is currently being installed (fast-path), skipping.\n", name_buf);
+                                    utility_log_verbose("Package %s is currently being installed (fast-path), skipping.\n", name_buf);
                                     return 0;
                                 }
                             }
@@ -910,54 +911,54 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         struct stat file_stat;
         if (stat(deb_file_path, &file_stat) == 0) {
             printf("%ld bytes\n", (long)file_stat.st_size);
-            runepkg_log_verbose("File permissions: %o\n", (unsigned int)(file_stat.st_mode & 0777));
-            runepkg_log_verbose("File last modified: %s", ctime(&file_stat.st_mtime));
+            utility_log_verbose("File permissions: %o\n", (unsigned int)(file_stat.st_mode & 0777));
+            utility_log_verbose("File last modified: %s", ctime(&file_stat.st_mtime));
         } else {
             printf("FAILED to stat file\n");
         }
     }
 
     if (!g_control_dir) {
-        runepkg_log_verbose("ERROR: g_control_dir is NULL - configuration not loaded properly\n");
+        utility_log_verbose("ERROR: g_control_dir is NULL - configuration not loaded properly\n");
         return -1;
     }
 
-    runepkg_pack_init_package_info(&pkg_info);
+    utility_pack_init_package_info(&pkg_info);
 
-    result = runepkg_pack_extract_and_collect_info(deb_file_path, g_control_dir, &pkg_info);
+    result = utility_pack_extract_and_collect_info(deb_file_path, g_control_dir, &pkg_info);
 
     if (result == 0) {
         PkgInfo *existing_inst_main;
         PkgInfo *existing_inst;
-        runepkg_exec_mode_t exec_mode = (g_target_sysroot && g_target_sysroot[0] != '\0') ? RUNEPKG_MODE_TARGET : RUNEPKG_MODE_HOST;
+        utility_exec_mode_t exec_mode = (g_target_sysroot && g_target_sysroot[0] != '\0') ? UTILITY_MODE_TARGET : UTILITY_MODE_HOST;
         const char *expected_arch = g_target_arch ? g_target_arch : "amd64";
 
         /* Pre-flight low-level architecture control check */
-        if (utility_antimatter_validate_deb_meta(exec_mode, expected_arch, pkg_info.architecture) != RUNEPKG_DECON_OK) {
+        if (utility_antimatter_validate_deb_meta(exec_mode, expected_arch, pkg_info.architecture) != UTILITY_DECON_OK) {
             fprintf(stderr, "\033[1;31mError:\033[0m Cannot install foreign package '%s' (Architecture: %s) in host mode.\n",
                     pkg_info.package_name ? pkg_info.package_name : deb_file_path,
                     pkg_info.architecture ? pkg_info.architecture : "unknown");
             fprintf(stderr, "Use --target=<profile> (e.g. --target=arm64:aarch64-linux-gnu) to install into a target sysroot.\n");
-            runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-            runepkg_pack_free_package_info(&pkg_info);
+            utility_pack_cleanup_extraction_workspace(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return -1;
         }
 
         /* Matryoshka Core Shield Check: Gated glibc runtime mutations on live host root */
-        if (utility_antimatter_shield_check(g_system_install_root, pkg_info.package_name, g_force_mode) != RUNEPKG_DECON_OK) {
-            runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-            runepkg_pack_free_package_info(&pkg_info);
+        if (utility_antimatter_shield_check(g_system_install_root, pkg_info.package_name, g_force_mode) != UTILITY_DECON_OK) {
+            utility_pack_cleanup_extraction_workspace(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return -1;
         }
 
         /* Pre-flight host core infrastructure check */
-        if (utility_defensive_check_critical_host_package(pkg_info.package_name, g_system_install_root) != RUNEPKG_SUCCESS) {
+        if (utility_defensive_check_critical_host_package(pkg_info.package_name, g_system_install_root) != UTILITY_SUCCESS) {
             fprintf(stderr, "\033[1;31m[defensive error]\033[0m Refusing to extract core host infrastructure package '%s' directly onto host /\n",
                     pkg_info.package_name ? pkg_info.package_name : deb_file_path);
             fprintf(stderr, "Host glibc and core system packages (libc6, dpkg, apt, systemd) are shielded on live host.\n");
             fprintf(stderr, "Use --target=<profile> to perform cross-target installation into an isolated sysroot.\n");
-            runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-            runepkg_pack_free_package_info(&pkg_info);
+            utility_pack_cleanup_extraction_workspace(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return -1;
         }
 
@@ -965,12 +966,12 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         {
             char conflict_err[512];
             memset(conflict_err, 0, sizeof(conflict_err));
-            if (utility_defensive_validate_conflicts(pkg_info.package_name, pkg_info.version, conflict_err, sizeof(conflict_err)) != RUNEPKG_SUCCESS) {
+            if (utility_defensive_validate_conflicts(pkg_info.package_name, pkg_info.version, conflict_err, sizeof(conflict_err)) != UTILITY_SUCCESS) {
                 if (!g_force_mode) {
                     fprintf(stderr, "\033[1;31m[conflict]\033[0m %s. Use -f/--force to override.\n",
                             conflict_err[0] ? conflict_err : "Unresolvable package conflict");
-                    runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-                    runepkg_pack_free_package_info(&pkg_info);
+                    utility_pack_cleanup_extraction_workspace(&pkg_info);
+                    utility_pack_free_package_info(&pkg_info);
                     return -1;
                 } else {
                     printf("\033[1;33m[override]\033[0m Overriding conflict: %s\n", conflict_err);
@@ -978,28 +979,28 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
             }
         }
 
-        if (installing_packages && runepkg_hash_search(installing_packages, pkg_info.package_name)) {
-            runepkg_log_verbose("Skipping install of %s: already installing (recursive).\n", pkg_info.package_name);
-            runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-            runepkg_pack_free_package_info(&pkg_info);
+        if (installing_packages && utility_hash_search(installing_packages, pkg_info.package_name)) {
+            utility_log_verbose("Skipping install of %s: already installing (recursive).\n", pkg_info.package_name);
+            utility_pack_cleanup_extraction_workspace(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return 0;
         }
 
-        existing_inst_main = runepkg_hash_search(runepkg_main_hash_table, pkg_info.package_name);
+        existing_inst_main = utility_hash_search(utility_main_hash_table, pkg_info.package_name);
         existing_inst = existing_inst_main;
 
         if (!existing_inst && installing_packages) {
-            existing_inst = runepkg_hash_search(installing_packages, pkg_info.package_name);
+            existing_inst = utility_hash_search(installing_packages, pkg_info.package_name);
         }
         if (existing_inst) {
             int is_version_upgrade = 0;
-            if (existing_inst->version && pkg_info.version && runepkg_util_compare_versions(pkg_info.version, existing_inst->version) > 0) {
+            if (existing_inst->version && pkg_info.version && utility_util_compare_versions(pkg_info.version, existing_inst->version) > 0) {
                 is_version_upgrade = 1;
             }
 
             if (g_force_mode || is_version_upgrade) {
                 char *old_ver = existing_inst->version ? strdup(existing_inst->version) : NULL;
-                runepkg_hash_remove_package(runepkg_main_hash_table, pkg_info.package_name);
+                utility_hash_remove_package(utility_main_hash_table, pkg_info.package_name);
                 if (is_version_upgrade || (pkg_info.version && old_ver && strcmp(old_ver, pkg_info.version) != 0)) {
                     printf("Upgrading %s from %s to %s\n",
                            pkg_info.package_name,
@@ -1015,7 +1016,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                 if (existing_inst_main) {
                     char pkg_dir[PATH_MAX];
                     int recent_installed = 0;
-                    if (runepkg_storage_get_package_path(pkg_info.package_name, existing_inst->version ? existing_inst->version : "", pkg_dir) == 0) {
+                    if (utility_storage_get_package_path(pkg_info.package_name, existing_inst->version ? existing_inst->version : "", pkg_dir) == 0) {
                         struct stat st;
                         if (stat(pkg_dir, &st) == 0) {
                             time_t now = time(NULL);
@@ -1023,7 +1024,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                         }
                     }
                     if (recent_installed) {
-                        runepkg_log_verbose("Package %s appears to have been installed recently; skipping duplicate message.\n", pkg_info.package_name);
+                        utility_log_verbose("Package %s appears to have been installed recently; skipping duplicate message.\n", pkg_info.package_name);
                     } else {
                         if (is_top_level) {
                             if (existing_inst->version && pkg_info.version && strcmp(existing_inst->version, pkg_info.version) == 0) {
@@ -1035,39 +1036,39 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                                        existing_inst->version ? existing_inst->version : "(unknown)");
                             }
                         } else {
-                            runepkg_log_verbose("Package %s already installed; suppressed message in non-top-level install.\n", pkg_info.package_name);
+                            utility_log_verbose("Package %s already installed; suppressed message in non-top-level install.\n", pkg_info.package_name);
                         }
                     }
                 } else {
-                    runepkg_log_verbose("Package %s is already being installed (in-flight), skipping duplicate.\n", pkg_info.package_name);
+                    utility_log_verbose("Package %s is already being installed (in-flight), skipping duplicate.\n", pkg_info.package_name);
                 }
-                runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-                runepkg_pack_free_package_info(&pkg_info);
+                utility_pack_cleanup_extraction_workspace(&pkg_info);
+                utility_pack_free_package_info(&pkg_info);
                 return 0;
             }
         }
 
         {
             PkgInfo dummy;
-            runepkg_pack_init_package_info(&dummy);
+            utility_pack_init_package_info(&dummy);
             dummy.package_name = strdup(pkg_info.package_name);
             if (pkg_info.version) dummy.version = strdup(pkg_info.version);
-            runepkg_hash_add_package(installing_packages, &dummy);
-            runepkg_pack_free_package_info(&dummy);
+            utility_hash_add_package(installing_packages, &dummy);
+            utility_pack_free_package_info(&dummy);
         }
 
-        if (runepkg_crypto_is_enabled()) {
+        if (utility_crypto_is_enabled()) {
             char sig_path[PATH_MAX];
             snprintf(sig_path, sizeof(sig_path), "%s.sig", deb_file_path);
-            if (runepkg_util_file_exists(sig_path)) {
-                if (runepkg_crypto_verify_file(deb_file_path, sig_path) != 0) {
+            if (utility_util_file_exists(sig_path)) {
+                if (utility_crypto_verify_file(deb_file_path, sig_path) != 0) {
                     printf("\033[1;31m[error]\033[0m Failed gpg_sig for %s (%s)\n",
                            pkg_info.package_name, pkg_info.version ? pkg_info.version : "0");
                     printf("\033[1;31m[error]\033[0m Aborting installation %s (%s)\n",
                            pkg_info.package_name, pkg_info.version ? pkg_info.version : "0");
-                    runepkg_hash_remove_package(installing_packages, pkg_info.package_name);
-                    runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-                    runepkg_pack_free_package_info(&pkg_info);
+                    utility_hash_remove_package(installing_packages, pkg_info.package_name);
+                    utility_pack_cleanup_extraction_workspace(&pkg_info);
+                    utility_pack_free_package_info(&pkg_info);
                     return -1;
                 }
             } else {
@@ -1076,25 +1077,25 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         }
 
         {
-            extern bool g_md5_checks;
+            extern int g_md5_checks;
             if (g_md5_checks) {
-                if (runepkg_install_verify_md5(&pkg_info) != 0) {
-                    runepkg_util_error("MD5 verification failed for %s. Aborting installation.\n", pkg_info.package_name);
-                    runepkg_hash_remove_package(installing_packages, pkg_info.package_name);
-                    runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-                    runepkg_pack_free_package_info(&pkg_info);
+                if (utility_install_verify_md5(&pkg_info) != 0) {
+                    utility_util_error("MD5 verification failed for %s. Aborting installation.\n", pkg_info.package_name);
+                    utility_hash_remove_package(installing_packages, pkg_info.package_name);
+                    utility_pack_cleanup_extraction_workspace(&pkg_info);
+                    utility_pack_free_package_info(&pkg_info);
                     return -1;
                 }
-                pkg_info.md5_verified = true;
+                pkg_info.md5_verified = 1;
             }
         }
 
-        runepkg_execute_maintainer_script(pkg_info.preinst, &pkg_info, "install");
+        utility_execute_maintainer_script(pkg_info.preinst, &pkg_info, "install");
 
         {
-            Dependency **deps = parse_depends_with_constraints(pkg_info.depends);
-            Dependency **pre_deps = parse_depends_with_constraints(pkg_info.pre_depends);
-            Dependency **unsatisfied = NULL;
+            utility_tri_pkg_dep_t **deps = utility_tri_pkg_dep_parse(pkg_info.depends);
+            utility_tri_pkg_dep_t **pre_deps = utility_tri_pkg_dep_parse(pkg_info.pre_depends);
+            utility_tri_pkg_dep_t **unsatisfied = NULL;
             int num_unsatisfied = 0;
             char **attempted_deps = NULL;
             int attempted_count = 0;
@@ -1123,48 +1124,48 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                     {
                         char resp[16];
                         if (fgets(resp, sizeof(resp), stdin) && (resp[0] == 'y' || resp[0] == 'Y')) {
-                            g_auto_confirm_siblings = true;
+                            g_auto_confirm_siblings = 1;
                         }
                     }
-                    g_asked_siblings = true;
+                    g_asked_siblings = 1;
                 }
             }
 
             /* Loop over both Pre-Depends and Depends */
             for (pass = 0; pass < 2; pass++) {
-                Dependency **curr_deps = (pass == 0) ? pre_deps : deps;
+                utility_tri_pkg_dep_t **curr_deps = (pass == 0) ? pre_deps : deps;
                 if (!curr_deps) continue;
 
                 for (j = 0; curr_deps[j]; j++) {
-                    PkgInfo *installed = runepkg_hash_search(runepkg_main_hash_table, curr_deps[j]->package);
-                    PkgInfo *planned = g_batch_planned_packages ? runepkg_hash_search(g_batch_planned_packages, curr_deps[j]->package) : NULL;
-                    PkgInfo *in_flight = installing_packages ? runepkg_hash_search(installing_packages, curr_deps[j]->package) : NULL;
+                    PkgInfo *installed = utility_hash_search(utility_main_hash_table, curr_deps[j]->package);
+                    PkgInfo *planned = g_batch_planned_packages ? utility_hash_search(g_batch_planned_packages, curr_deps[j]->package) : NULL;
+                    PkgInfo *in_flight = installing_packages ? utility_hash_search(installing_packages, curr_deps[j]->package) : NULL;
                     int satisfied = 0;
 
                     /* Check all possible sources of the package info and see if any satisfy the constraint */
                     if (installed && installed->version) {
-                        if (!curr_deps[j]->constraint || runepkg_util_check_version_constraint(installed->version, curr_deps[j]->constraint) == 1) {
+                        if (!curr_deps[j]->constraint || utility_util_check_version_constraint(installed->version, curr_deps[j]->constraint) == 1) {
                             satisfied = 1;
                         }
                     }
 
                     if (!satisfied && planned && planned->version) {
-                        if (!curr_deps[j]->constraint || runepkg_util_check_version_constraint(planned->version, curr_deps[j]->constraint) == 1) {
+                        if (!curr_deps[j]->constraint || utility_util_check_version_constraint(planned->version, curr_deps[j]->constraint) == 1) {
                             satisfied = 1;
                         }
                     }
 
                     if (!satisfied && in_flight && in_flight->version) {
-                        if (!curr_deps[j]->constraint || runepkg_util_check_version_constraint(in_flight->version, curr_deps[j]->constraint) == 1) {
+                        if (!curr_deps[j]->constraint || utility_util_check_version_constraint(in_flight->version, curr_deps[j]->constraint) == 1) {
                             satisfied = 1;
                         }
                     }
 
                     if (!satisfied) {
-                        if (is_package_provided_by_table(runepkg_main_hash_table, curr_deps[j]->package) ||
+                        if (is_package_provided_by_table(utility_main_hash_table, curr_deps[j]->package) ||
                             (installing_packages && is_package_provided_by_table(installing_packages, curr_deps[j]->package)) ||
                             (g_batch_planned_packages && is_package_provided_by_table(g_batch_planned_packages, curr_deps[j]->package))) {
-                            runepkg_log_verbose("Dependency '%s' is satisfied by a virtual provider\n", curr_deps[j]->package);
+                            utility_log_verbose("utility_tri_pkg_dep_t '%s' is satisfied by a virtual provider\n", curr_deps[j]->package);
                             continue;
                         }
                     }
@@ -1182,8 +1183,8 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
 
                         if (!cfound) {
                             if (!g_force_mode) {
-                                unsatisfied = realloc(unsatisfied, (num_unsatisfied + 1) * sizeof(Dependency*));
-                                unsatisfied[num_unsatisfied] = malloc(sizeof(Dependency));
+                                unsatisfied = realloc(unsatisfied, (num_unsatisfied + 1) * sizeof(utility_tri_pkg_dep_t*));
+                                unsatisfied[num_unsatisfied] = malloc(sizeof(utility_tri_pkg_dep_t));
                                 unsatisfied[num_unsatisfied]->package = strdup(curr_deps[j]->package);
                                 unsatisfied[num_unsatisfied]->constraint = curr_deps[j]->constraint ? strdup(curr_deps[j]->constraint) : NULL;
                                 num_unsatisfied++;
@@ -1205,8 +1206,8 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
 
                     {
                         char index_path[PATH_MAX];
-                        snprintf(index_path, sizeof(index_path), "%s/repo_index.bin", g_runepkg_db_dir);
-                        if (runepkg_util_file_exists(index_path)) {
+                        snprintf(index_path, sizeof(index_path), "%s/repo_index.bin", g_utility_db_dir);
+                        if (utility_util_file_exists(index_path)) {
                             printf("Would you like to attempt to download and install them from repositories? [\033[1;33my\033[0m/\033[1;33mN\033[0m] ");
                             fflush(stdout);
                             {
@@ -1214,8 +1215,8 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                                 if (fgets(resp, sizeof(resp), stdin) && (resp[0] == 'y' || resp[0] == 'Y')) {
                                     printf("\n");
                                     try_repo_flag = 1;
-                                    g_auto_confirm_deps = true;
-                                    g_auto_confirm_siblings = true;
+                                    g_auto_confirm_deps = 1;
+                                    g_auto_confirm_siblings = 1;
                                 }
                             }
                         } else {
@@ -1232,12 +1233,12 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                     int k;
                     for(k=0; k<num_unsatisfied; k++) {
 #ifdef ENABLE_CPP_FFI
-                        if (runepkg_hash_search(runepkg_main_hash_table, unsatisfied[k]->package)) continue;
-                        if (is_package_provided_by_table(runepkg_main_hash_table, unsatisfied[k]->package)) continue;
-                        if (installing_packages && runepkg_hash_search(installing_packages, unsatisfied[k]->package)) continue;
+                        if (utility_hash_search(utility_main_hash_table, unsatisfied[k]->package)) continue;
+                        if (is_package_provided_by_table(utility_main_hash_table, unsatisfied[k]->package)) continue;
+                        if (installing_packages && utility_hash_search(installing_packages, unsatisfied[k]->package)) continue;
 
                         {
-                            char *path = runepkg_repo_download(unsatisfied[k]->package, true);
+                            char *path = utility_repo_download(unsatisfied[k]->package, 1);
                             if (path) {
                                 if (handle_install_internal(path, 0) != 0) all_ok = 0;
                                 free(path);
@@ -1291,8 +1292,8 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                         for (a = 0; a < attempted_count; a++) free(attempted_deps[a]);
                         free(attempted_deps);
                     }
-                    runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-                    runepkg_pack_free_package_info(&pkg_info);
+                    utility_pack_cleanup_extraction_workspace(&pkg_info);
+                    utility_pack_free_package_info(&pkg_info);
                     return -1;
                 }
             } else {
@@ -1321,7 +1322,7 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         }
 
         if (g_verbose_mode) {
-            runepkg_pack_print_package_info(&pkg_info);
+            utility_pack_print_package_info(&pkg_info);
         } else {
             printf("\033[1;34m[runepkg]\033[0m Installing %s (%s)\n",
                    pkg_info.package_name ? pkg_info.package_name : "(unknown)",
@@ -1341,16 +1342,16 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
 
                 if (!rel || rel[0] == '\0') continue;
 
-                src_path = runepkg_util_concat_path(pkg_info.data_dir_path, rel);
-                dst_path = runepkg_util_concat_path(g_system_install_root ? g_system_install_root : "/", rel);
+                src_path = utility_util_concat_path(pkg_info.data_dir_path, rel);
+                dst_path = utility_util_concat_path(g_system_install_root ? g_system_install_root : "/", rel);
 
                 /* Boundary check on destination path */
-                if (utility_antimatter_assert_boundary(g_system_install_root ? g_system_install_root : "/", dst_path, NULL) != RUNEPKG_DECON_OK) {
+                if (utility_antimatter_assert_boundary(g_system_install_root ? g_system_install_root : "/", dst_path, NULL) != UTILITY_DECON_OK) {
                     fprintf(stderr, "\033[1;31mError:\033[0m Path boundary violation detected for file '%s'\n", rel);
-                    runepkg_util_free_and_null(&src_path);
-                    runepkg_util_free_and_null(&dst_path);
-                    runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-                    runepkg_pack_free_package_info(&pkg_info);
+                    utility_util_free_and_null(&src_path);
+                    utility_util_free_and_null(&dst_path);
+                    utility_pack_cleanup_extraction_workspace(&pkg_info);
+                    utility_pack_free_package_info(&pkg_info);
                     return -1;
                 }
 
@@ -1361,20 +1362,20 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                         bytes_read = fread(header_buf, 1, sizeof(header_buf), f);
                         fclose(f);
                         if (bytes_read > 20) {
-                            if (utility_antimatter_validate_payload(exec_mode, header_buf, (unsigned long)bytes_read) != RUNEPKG_DECON_OK) {
+                            if (utility_antimatter_validate_payload(exec_mode, header_buf, (unsigned long)bytes_read) != UTILITY_DECON_OK) {
                                 fprintf(stderr, "\033[1;31mError:\033[0m Foreign binary payload detected in '%s' (%s). Aborting installation.\n",
                                         pkg_info.package_name ? pkg_info.package_name : "package", rel);
-                                runepkg_util_free_and_null(&src_path);
-                                runepkg_util_free_and_null(&dst_path);
-                                runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-                                runepkg_pack_free_package_info(&pkg_info);
+                                utility_util_free_and_null(&src_path);
+                                utility_util_free_and_null(&dst_path);
+                                utility_pack_cleanup_extraction_workspace(&pkg_info);
+                                utility_pack_free_package_info(&pkg_info);
                                 return -1;
                             }
                         }
                     }
                 }
-                runepkg_util_free_and_null(&src_path);
-                runepkg_util_free_and_null(&dst_path);
+                utility_util_free_and_null(&src_path);
+                utility_util_free_and_null(&dst_path);
             }
         }
 
@@ -1400,11 +1401,11 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
 
                 if (!rel || rel[0] == '\0') continue;
 
-                src = runepkg_util_concat_path(pkg_info.data_dir_path, rel);
-                dst = runepkg_util_concat_path(g_system_install_root, rel);
+                src = utility_util_concat_path(pkg_info.data_dir_path, rel);
+                dst = utility_util_concat_path(g_system_install_root, rel);
                 if (!src || !dst) {
-                    runepkg_util_free_and_null(&src);
-                    runepkg_util_free_and_null(&dst);
+                    utility_util_free_and_null(&src);
+                    utility_util_free_and_null(&dst);
                     install_errors++;
                     continue;
                 }
@@ -1429,8 +1430,8 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
 
                 if (thread_idx == -1) {
                     if (perform_file_install(src, dst) != 0) install_errors++;
-                    runepkg_util_free_and_null(&src);
-                    runepkg_util_free_and_null(&dst);
+                    utility_util_free_and_null(&src);
+                    utility_util_free_and_null(&dst);
                     continue;
                 }
 
@@ -1438,14 +1439,14 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                 thread_args[thread_idx].dst = dst;
                 thread_args[thread_idx].error_count = &install_errors;
                 thread_args[thread_idx].mutex = &error_mutex;
-                thread_args[thread_idx].tx = runepkg_get_current_tx();
+                thread_args[thread_idx].tx = utility_get_current_tx();
 
                 if (pthread_create(&threads[thread_idx], NULL, install_single_file, &thread_args[thread_idx]) == 0) {
                     active_threads++;
                 } else {
                     if (perform_file_install(src, dst) != 0) install_errors++;
-                    runepkg_util_free_and_null(&src);
-                    runepkg_util_free_and_null(&dst);
+                    utility_util_free_and_null(&src);
+                    utility_util_free_and_null(&dst);
                 }
             }
 
@@ -1456,9 +1457,9 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
             pthread_mutex_destroy(&error_mutex);
 
             if (install_errors > 0) {
-                runepkg_util_error("Failed to install package payload cleanly (%d errors)\n", install_errors);
-                runepkg_pack_cleanup_extraction_workspace(&pkg_info);
-                runepkg_pack_free_package_info(&pkg_info);
+                utility_util_error("Failed to install package payload cleanly (%d errors)\n", install_errors);
+                utility_pack_cleanup_extraction_workspace(&pkg_info);
+                utility_pack_free_package_info(&pkg_info);
                 return -1;
             }
         }
@@ -1467,22 +1468,22 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
          * This ensures scripts like py3compile can see the package in dpkg --get-selections */
         if (pkg_info.package_name && pkg_info.version) {
             supersede_host_dummy_packages(&pkg_info);
-            runepkg_storage_remove_old_versions(pkg_info.package_name, pkg_info.version);
-            if (runepkg_storage_create_package_directory(pkg_info.package_name, pkg_info.version) == 0) {
-                if (runepkg_storage_write_package_info(pkg_info.package_name, pkg_info.version, &pkg_info) == 0) {
-                    if (runepkg_main_hash_table) {
-                        runepkg_hash_add_package(runepkg_main_hash_table, &pkg_info);
+            utility_storage_remove_old_versions(pkg_info.package_name, pkg_info.version);
+            if (utility_storage_create_package_directory(pkg_info.package_name, pkg_info.version) == 0) {
+                if (utility_storage_write_package_info(pkg_info.package_name, pkg_info.version, &pkg_info) == 0) {
+                    if (utility_main_hash_table) {
+                        utility_hash_add_package(utility_main_hash_table, &pkg_info);
                     }
 
                     {
-                        char *src_md5 = runepkg_util_concat_path(pkg_info.control_dir_path, "md5sums");
-                        if (runepkg_util_file_exists(src_md5)) {
+                        char *src_md5 = utility_util_concat_path(pkg_info.control_dir_path, "md5sums");
+                        if (utility_util_file_exists(src_md5)) {
                             char pkg_db_path[PATH_MAX];
-                            runepkg_storage_get_package_path(pkg_info.package_name, pkg_info.version, pkg_db_path);
+                            utility_storage_get_package_path(pkg_info.package_name, pkg_info.version, pkg_db_path);
                             {
-                                char *dst_md5 = runepkg_util_concat_path(pkg_db_path, "md5sums");
-                                if (runepkg_util_copy_file(src_md5, dst_md5) == 0) {
-                                    runepkg_log_verbose("MD5 sums persisted to %s\n", dst_md5);
+                                char *dst_md5 = utility_util_concat_path(pkg_db_path, "md5sums");
+                                if (utility_util_copy_file(src_md5, dst_md5) == 0) {
+                                    utility_log_verbose("MD5 sums persisted to %s\n", dst_md5);
                                 }
                                 free(dst_md5);
                             }
@@ -1494,29 +1495,29 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
         }
 
         /* Integration: Notify host layer that a new installation occurred (inject into dpkg status) */
-        runepkg_host_register_install(&pkg_info);
+        utility_host_register_install(&pkg_info);
 
         /* Execute postinst if available, even for meta-packages with 0 files */
         if (g_system_install_root && (strcmp(g_system_install_root, "/") == 0)) {
-            runepkg_execute_maintainer_script(pkg_info.postinst, &pkg_info, "configure");
+            utility_execute_maintainer_script(pkg_info.postinst, &pkg_info, "configure");
         }
 
         if (is_top_level) {
-            runepkg_storage_build_autocomplete_index();
+            utility_storage_build_autocomplete_index();
             handle_update_pkglist();
             /* Psychic Linker Reconciler: Automatically heal any broken or dangling ld symlink */
-            runepkg_psychic_reconcile_ld_symlink(g_system_install_root);
+            utility_psychic_reconcile_ld_symlink(g_system_install_root);
         }
 
-        runepkg_pack_cleanup_extraction_workspace(&pkg_info);
+        utility_pack_cleanup_extraction_workspace(&pkg_info);
 
     } else {
-        runepkg_pack_free_package_info(&pkg_info);
+        utility_pack_free_package_info(&pkg_info);
         return -1;
     }
 
     if (pkg_info.package_name && installing_packages) {
-        runepkg_hash_remove_package(installing_packages, pkg_info.package_name);
+        utility_hash_remove_package(installing_packages, pkg_info.package_name);
     }
 
     /* Incremental cleanup */
@@ -1534,8 +1535,8 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                pkg_info.package_name, pkg_info.version, install_time);
     }
 
-    runepkg_log_verbose("Total installation time: %.6f seconds\n", install_time);
+    utility_log_verbose("Total installation time: %.6f seconds\n", install_time);
 
-    runepkg_pack_free_package_info(&pkg_info);
+    utility_pack_free_package_info(&pkg_info);
     return 0;
 }

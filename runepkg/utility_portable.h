@@ -27,7 +27,6 @@
 /* Detect C99 or later */
 #if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) || defined(__GNUC__) || defined(__clang__)
 /* Modern compiler or GCC/Clang extension support */
-#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 #else
@@ -36,9 +35,8 @@
 
 #ifndef __cplusplus
 /* Boolean type for C89 */
-typedef int bool;
-#define true 1
-#define false 0
+#define 1 1
+#define 0 0
 #endif
 
 /* Fixed-width integers for C89 (common 32/64 bit platforms) */

@@ -2,7 +2,7 @@
 #include "utility_utilities.h"
 #include "utility_defensive.h"
 /******************************************************************************
-- Filename:    runepkg_storage.c
+- Filename:    utility_storage.c
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-03
 - Description: Persistent package database engine, status stanza serialization, and info list file generator
@@ -14,7 +14,7 @@
 -
  ******************************************************************************/
 
-#include "runepkg_portable.h"
+#include "utility_portable.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +32,7 @@
 #include "omni_config.h"
 #include "utility_utilities.h"
 #include "utility_package.h"
-#include "runepkg_defensive.h"
+#include "utility_defensive.h"
 
 /* Compare function for qsort */
 static int compare_packages(const void *a, const void *b) {
@@ -62,36 +62,36 @@ int omni_storage_get_package_path(const char *pkg_name, const char *pkg_version,
     }
 
     if (pkg_version && pkg_version[0] != '\0') {
-        runepkg_secure_snprintf(path_buffer, PATH_MAX, "%s/%s-%s", db_root, pkg_name, pkg_version);
-        if (runepkg_util_file_exists(path_buffer)) return 0;
+        utility_secure_snprintf(path_buffer, PATH_MAX, "%s/%s-%s", db_root, pkg_name, pkg_version);
+        if (utility_util_file_exists(path_buffer)) return 0;
 
-        runepkg_secure_snprintf(path_buffer, PATH_MAX, "%s/host/%s-%s", db_root, pkg_name, pkg_version);
-        if (runepkg_util_file_exists(path_buffer)) return 0;
+        utility_secure_snprintf(path_buffer, PATH_MAX, "%s/host/%s-%s", db_root, pkg_name, pkg_version);
+        if (utility_util_file_exists(path_buffer)) return 0;
 
         /* When pkg_version is specified, do NOT return a different version's directory! */
-        runepkg_secure_snprintf(path_buffer, PATH_MAX, "%s/%s-%s", db_root, pkg_name, pkg_version);
+        utility_secure_snprintf(path_buffer, PATH_MAX, "%s/%s-%s", db_root, pkg_name, pkg_version);
         return 0;
     }
 
     /* Only if pkg_version is NULL / empty, check unversioned paths or scan for installed version */
-    runepkg_secure_snprintf(path_buffer, PATH_MAX, "%s/%s", db_root, pkg_name);
-    if (runepkg_util_file_exists(path_buffer)) return 0;
+    utility_secure_snprintf(path_buffer, PATH_MAX, "%s/%s", db_root, pkg_name);
+    if (utility_util_file_exists(path_buffer)) return 0;
 
-    runepkg_secure_snprintf(path_buffer, PATH_MAX, "%s/host/%s", db_root, pkg_name);
-    if (runepkg_util_file_exists(path_buffer)) return 0;
+    utility_secure_snprintf(path_buffer, PATH_MAX, "%s/host/%s", db_root, pkg_name);
+    if (utility_util_file_exists(path_buffer)) return 0;
 
     {
         const char *db_dirs[2];
         int d;
         db_dirs[0] = db_root;
-        db_dirs[1] = runepkg_util_concat_path(db_root, "host");
+        db_dirs[1] = utility_util_concat_path(db_root, "host");
 
         for (d = 0; d < 2; d++) {
             const char *cdir = db_dirs[d];
             DIR *dir;
             struct dirent *entry;
 
-            if (!cdir || !runepkg_util_is_directory(cdir)) {
+            if (!cdir || !utility_util_is_directory(cdir)) {
                 if (d == 1 && db_dirs[1]) free((void*)db_dirs[1]);
                 continue;
             }
@@ -115,7 +115,7 @@ int omni_storage_get_package_path(const char *pkg_name, const char *pkg_version,
                         memcpy(entry_name, entry->d_name, nlen);
                         entry_name[nlen] = '\0';
                     } else {
-                        runepkg_secure_strcpy(entry_name, sizeof(entry_name), entry->d_name);
+                        utility_defensive_secure_strcpy(entry_name, sizeof(entry_name), entry->d_name);
                     }
 
                     if (strcmp(entry_name, pkg_name) == 0 || strcmp(entry->d_name, pkg_name) == 0) {
@@ -148,7 +148,7 @@ int omni_storage_create_package_directory(const char *pkg_name, const char *pkg_
         return -1;
     }
 
-    runepkg_log_verbose("Creating package directory: %s\n", pkg_dir_path);
+    utility_log_verbose("Creating package directory: %s\n", pkg_dir_path);
 
     /* Use the unified utility function to create the directory */
     if (utility_util_create_dir_recursive(pkg_dir_path, 0755) != 0) {
@@ -156,7 +156,7 @@ int omni_storage_create_package_directory(const char *pkg_name, const char *pkg_
         return -1;
     }
 
-    runepkg_log_verbose("Package directory created successfully: %s\n", pkg_dir_path);
+    utility_log_verbose("Package directory created successfully: %s\n", pkg_dir_path);
     return 0;
 }
 
@@ -180,14 +180,14 @@ int omni_storage_write_package_info(const char *pkg_name, const char *pkg_versio
         return -1;
     }
 
-    binary_file_path = runepkg_util_concat_path(pkg_dir_path, OMNI_STORAGE_BINARY_FILE);
-    runepkg_secure_snprintf(tmp_file_path, sizeof(tmp_file_path), "%s.tmp", binary_file_path);
+    binary_file_path = utility_util_concat_path(pkg_dir_path, OMNI_STORAGE_BINARY_FILE);
+    utility_secure_snprintf(tmp_file_path, sizeof(tmp_file_path), "%s.tmp", binary_file_path);
 
-    runepkg_log_verbose("Writing package info atomically via temp file: %s\n", tmp_file_path);
+    utility_log_verbose("Writing package info atomically via temp file: %s\n", tmp_file_path);
 
     bin_file = fopen(tmp_file_path, "wb");
     if (!bin_file) {
-        runepkg_log_verbose("Failed to open binary file for writing: %s\n", tmp_file_path);
+        utility_log_verbose("Failed to open binary file for writing: %s\n", tmp_file_path);
         free(binary_file_path);
         return -1;
     }
@@ -196,8 +196,8 @@ int omni_storage_write_package_info(const char *pkg_name, const char *pkg_versio
     header.magic = 0x52554E45;  /* "RUNE" */
     memset(header.pkgname, 0, sizeof(header.pkgname));
     memset(header.version, 0, sizeof(header.version));
-    if (pkg_name) runepkg_util_safe_strncpy(header.pkgname, pkg_name, sizeof(header.pkgname));
-    if (pkg_version) runepkg_util_safe_strncpy(header.version, pkg_version, sizeof(header.version));
+    if (pkg_name) utility_util_safe_strncpy(header.pkgname, pkg_name, sizeof(header.pkgname));
+    if (pkg_version) utility_util_safe_strncpy(header.version, pkg_version, sizeof(header.version));
     header.data_start = sizeof(PkgHeader);  /* Data starts after header */
 
     fwrite(&header, sizeof(PkgHeader), 1, bin_file);
@@ -248,7 +248,7 @@ int omni_storage_write_package_info(const char *pkg_name, const char *pkg_versio
 
     rename(tmp_file_path, binary_file_path);
     free(binary_file_path);
-    runepkg_log_verbose("Package info committed atomically: %s\n", pkg_name);
+    utility_log_verbose("Package info committed atomically: %s\n", pkg_name);
     return 0;
 }
 
@@ -273,9 +273,9 @@ int omni_storage_read_package_info(const char *pkg_name, const char *pkg_version
         return -1;
     }
 
-    binary_file_path = runepkg_util_concat_path(pkg_dir_path, OMNI_STORAGE_BINARY_FILE);
+    binary_file_path = utility_util_concat_path(pkg_dir_path, OMNI_STORAGE_BINARY_FILE);
 
-    runepkg_log_verbose("Reading package info from: %s\n", binary_file_path);
+    utility_log_verbose("Reading package info from: %s\n", binary_file_path);
 
     utility_pack_init_package_info(pkg_info);
 
@@ -283,7 +283,7 @@ int omni_storage_read_package_info(const char *pkg_name, const char *pkg_version
     free(binary_file_path);
 
     if (!buffer) {
-        runepkg_log_verbose("Failed to read binary file content.\n");
+        utility_log_verbose("Failed to read binary file content.\n");
         return -1;
     }
 
@@ -314,7 +314,7 @@ int omni_storage_read_package_info(const char *pkg_name, const char *pkg_version
             ptr += sizeof(size_t); \
             if (slen > 0) { \
                 if (ptr + slen > end) goto parse_error; \
-                s = runepkg_secure_strdup(ptr); \
+                s = utility_secure_strdup(ptr); \
                 ptr += slen; \
             } else { \
                 s = NULL; \
@@ -349,8 +349,8 @@ int omni_storage_read_package_info(const char *pkg_name, const char *pkg_version
     ptr += sizeof(int);
 
     /* Security check: enforce max file count */
-    if (pkg_info->file_count < 0 || pkg_info->file_count > RUNEPKG_MAX_FILE_COUNT) {
-        runepkg_util_error("Package metadata corrupted or limits exceeded: file count %d\n", pkg_info->file_count);
+    if (pkg_info->file_count < 0 || pkg_info->file_count > UTILITY_MAX_FILE_COUNT) {
+        utility_util_error("Package metadata corrupted or limits exceeded: file count %d\n", pkg_info->file_count);
         goto parse_error;
     }
     
@@ -370,7 +370,7 @@ int omni_storage_read_package_info(const char *pkg_name, const char *pkg_version
     }
 
     free(buffer);
-    runepkg_log_verbose("Package info read successfully from persistent storage\n");
+    utility_log_verbose("Package info read successfully from persistent storage\n");
     return 0;
 
 parse_error:
@@ -394,12 +394,12 @@ int omni_storage_load_host_file_list(const char *pkg_name, PkgInfo *pkg_info) {
 
     /* 1. Check /var/lib/dpkg/info/<pkg_name>.list */
     snprintf(list_path, sizeof(list_path), "/var/lib/dpkg/info/%s.list", pkg_name);
-    if (!runepkg_util_file_exists(list_path)) {
+    if (!utility_util_file_exists(list_path)) {
         /* 2. Check /var/lib/dpkg/info/<pkg_name>:amd64.list or similar */
         snprintf(list_path, sizeof(list_path), "/var/lib/dpkg/info/%s:amd64.list", pkg_name);
-        if (!runepkg_util_file_exists(list_path)) {
+        if (!utility_util_file_exists(list_path)) {
             snprintf(list_path, sizeof(list_path), "/var/lib/dpkg/info/%s:arm64.list", pkg_name);
-            if (!runepkg_util_file_exists(list_path)) {
+            if (!utility_util_file_exists(list_path)) {
                 return -1;
             }
         }
@@ -412,7 +412,7 @@ int omni_storage_load_host_file_list(const char *pkg_name, PkgInfo *pkg_info) {
     if (!files) { fclose(fp); return -1; }
 
     while (fgets(line, sizeof(line), fp)) {
-        char *trimmed = runepkg_util_trim_whitespace(line);
+        char *trimmed = utility_util_trim_whitespace(line);
         struct stat st;
         if (!trimmed || trimmed[0] == '\0') continue;
 
@@ -459,8 +459,8 @@ int omni_storage_package_exists(const char *pkg_name, const char *pkg_version) {
         return -1;
     }
 
-    binary_file_path = runepkg_util_concat_path(pkg_dir_path, OMNI_STORAGE_BINARY_FILE);
-    exists = runepkg_util_file_exists(binary_file_path) ? 1 : 0;
+    binary_file_path = utility_util_concat_path(pkg_dir_path, OMNI_STORAGE_BINARY_FILE);
+    exists = utility_util_file_exists(binary_file_path) ? 1 : 0;
     free(binary_file_path);
     return exists;
 }
@@ -472,14 +472,14 @@ int omni_storage_find_provider(const char *virtual_pkg, PkgInfo *out_info) {
     if (!virtual_pkg || !out_info || !g_omni_db_dir) return -1;
 
     db_dirs[0] = g_omni_db_dir;
-    db_dirs[1] = runepkg_util_concat_path(g_omni_db_dir, "host");
+    db_dirs[1] = utility_util_concat_path(g_omni_db_dir, "host");
 
     for (d = 0; d < 2; d++) {
         const char *cdir = db_dirs[d];
         DIR *dir;
         struct dirent *entry;
 
-        if (!cdir || !runepkg_util_is_directory(cdir)) {
+        if (!cdir || !utility_util_is_directory(cdir)) {
             if (d == 1 && db_dirs[1]) free((void*)db_dirs[1]);
             continue;
         }
@@ -505,9 +505,9 @@ int omni_storage_find_provider(const char *virtual_pkg, PkgInfo *out_info) {
                     if (nlen >= sizeof(entry_name)) nlen = sizeof(entry_name) - 1;
                     memcpy(entry_name, entry->d_name, nlen);
                     entry_name[nlen] = '\0';
-                    runepkg_secure_strcpy(entry_ver, sizeof(entry_ver), sep + 1);
+                    utility_defensive_secure_strcpy(entry_ver, sizeof(entry_ver), sep + 1);
                 } else {
-                    runepkg_secure_strcpy(entry_name, sizeof(entry_name), entry->d_name);
+                    utility_defensive_secure_strcpy(entry_name, sizeof(entry_name), entry->d_name);
                 }
 
                 if (omni_storage_read_package_info(entry_name, entry_ver, &info) == 0) {
@@ -517,11 +517,11 @@ int omni_storage_find_provider(const char *virtual_pkg, PkgInfo *out_info) {
                             char *token, *saveptr = NULL;
                             token = strtok_r(pcopy, ",", &saveptr);
                             while (token) {
-                                char *vname = runepkg_util_trim_whitespace(token);
+                                char *vname = utility_util_trim_whitespace(token);
                                 if (vname) {
                                     char *paren = strchr(vname, '(');
                                     if (paren) *paren = '\0';
-                                    vname = runepkg_util_trim_whitespace(vname);
+                                    vname = utility_util_trim_whitespace(vname);
                                     if (vname && strcmp(vname, virtual_pkg) == 0) {
                                         char desc_buf[512];
                                         utility_pack_init_package_info(out_info);
@@ -591,14 +591,14 @@ int omni_storage_remove_provided_dummies(const char *pkg_name) {
     if (!pkg_name || !g_omni_db_dir) return 0;
 
     db_dirs[0] = g_omni_db_dir;
-    db_dirs[1] = runepkg_util_concat_path(g_omni_db_dir, "host");
+    db_dirs[1] = utility_util_concat_path(g_omni_db_dir, "host");
 
     for (d = 0; d < 2; d++) {
         const char *cdir = db_dirs[d];
         DIR *dir;
         struct dirent *entry;
 
-        if (!cdir || !runepkg_util_is_directory(cdir)) {
+        if (!cdir || !utility_util_is_directory(cdir)) {
             if (d == 1 && db_dirs[1]) free((void*)db_dirs[1]);
             continue;
         }
@@ -627,27 +627,27 @@ int omni_storage_remove_provided_dummies(const char *pkg_name) {
                     memcpy(dummy_pkg, entry->d_name, name_len);
                     dummy_pkg[name_len] = '\0';
                 }
-                runepkg_secure_strcpy(dummy_ver, sizeof(dummy_ver), sep + 1);
+                utility_defensive_secure_strcpy(dummy_ver, sizeof(dummy_ver), sep + 1);
 
                 if (omni_storage_read_package_info(dummy_pkg, dummy_ver, &info) == 0) {
-                    bool is_dummy = false;
+                    int is_dummy = 0;
                     if ((info.section && strcmp(info.section, "virtual") == 0) ||
                         (info.description && strstr(info.description, "Virtual package provided by"))) {
-                        is_dummy = true;
+                        is_dummy = 1;
                     }
 
                     if (is_dummy) {
-                        bool matches_provider = false;
+                        int matches_provider = 0;
                         if (info.source_name && strcmp(info.source_name, pkg_name) == 0) {
-                            matches_provider = true;
+                            matches_provider = 1;
                         } else if (info.description && strstr(info.description, pkg_name) != NULL) {
-                            matches_provider = true;
+                            matches_provider = 1;
                         }
 
                         if (matches_provider) {
-                            char *dpath = runepkg_util_concat_path(cdir, entry->d_name);
+                            char *dpath = utility_util_concat_path(cdir, entry->d_name);
                             if (dpath) {
-                                runepkg_log_verbose("[storage] Purging virtual dummy package '%s' provided by removed package '%s'\n", dummy_pkg, pkg_name);
+                                utility_log_verbose("[storage] Purging virtual dummy package '%s' provided by removed package '%s'\n", dummy_pkg, pkg_name);
                                 omni_storage_remove_directory_tree(dpath);
                                 free(dpath);
                             }
@@ -671,14 +671,14 @@ int omni_storage_remove_old_versions(const char *pkg_name, const char *new_versi
     if (!pkg_name || !g_omni_db_dir) return 0;
 
     db_dirs[0] = g_omni_db_dir;
-    db_dirs[1] = runepkg_util_concat_path(g_omni_db_dir, "host");
+    db_dirs[1] = utility_util_concat_path(g_omni_db_dir, "host");
 
     for (d = 0; d < 2; d++) {
         const char *cdir = db_dirs[d];
         DIR *dir;
         struct dirent *entry;
 
-        if (!cdir || !runepkg_util_is_directory(cdir)) {
+        if (!cdir || !utility_util_is_directory(cdir)) {
             if (d == 1 && db_dirs[1]) free((void*)db_dirs[1]);
             continue;
         }
@@ -706,13 +706,13 @@ int omni_storage_remove_old_versions(const char *pkg_name, const char *new_versi
                     memcpy(entry_pkg, entry->d_name, name_len);
                     entry_pkg[name_len] = '\0';
                 }
-                runepkg_secure_strcpy(entry_ver, sizeof(entry_ver), sep + 1);
+                utility_defensive_secure_strcpy(entry_ver, sizeof(entry_ver), sep + 1);
 
                 if (strcmp(entry_pkg, pkg_name) == 0) {
                     if (!new_version || strcmp(entry_ver, new_version) != 0) {
-                        char *old_path = runepkg_util_concat_path(cdir, entry->d_name);
+                        char *old_path = utility_util_concat_path(cdir, entry->d_name);
                         if (old_path) {
-                            runepkg_log_verbose("[storage] Purging stale version directory: %s\n", old_path);
+                            utility_log_verbose("[storage] Purging stale version directory: %s\n", old_path);
                             omni_storage_remove_directory_tree(old_path);
                             free(old_path);
                             removed_count++;
@@ -740,14 +740,14 @@ int omni_storage_remove_package(const char *pkg_name, const char *pkg_version) {
         return -1;
     }
 
-    runepkg_log_verbose("Removing package directory: %s\n", pkg_dir_path);
-    if (!runepkg_util_file_exists(pkg_dir_path)) {
-        runepkg_log_verbose("Package directory not present, nothing to remove: %s\n", pkg_dir_path);
+    utility_log_verbose("Removing package directory: %s\n", pkg_dir_path);
+    if (!utility_util_file_exists(pkg_dir_path)) {
+        utility_log_verbose("Package directory not present, nothing to remove: %s\n", pkg_dir_path);
         return 0;
     }
 
     if (omni_storage_remove_directory_tree(pkg_dir_path) != 0) {
-        runepkg_log_verbose("Warning: Failed to remove package directory: %s\n", pkg_dir_path);
+        utility_log_verbose("Warning: Failed to remove package directory: %s\n", pkg_dir_path);
         return -1;
     }
 
@@ -771,7 +771,7 @@ int omni_storage_remove_directory_tree(const char *path) {
             continue;
         }
 
-        child = runepkg_util_concat_path(path, entry->d_name);
+        child = utility_util_concat_path(path, entry->d_name);
 
         if (lstat(child, &st) != 0) {
             free(child);
@@ -821,17 +821,17 @@ int omni_storage_list_packages(const char *pattern) {
         return -1;
     }
 
-    runepkg_log_verbose("Listing packages from: %s\n", g_omni_db_dir);
+    utility_log_verbose("Listing packages from: %s\n", g_omni_db_dir);
 
     db_dirs[0] = g_omni_db_dir;
-    db_dirs[1] = runepkg_util_concat_path(g_omni_db_dir, "host");
+    db_dirs[1] = utility_util_concat_path(g_omni_db_dir, "host");
 
     for (d = 0; d < 2; d++) {
         DIR *dir;
         struct dirent *entry;
         const char *cdir = db_dirs[d];
 
-        if (!cdir || !runepkg_util_is_directory(cdir)) {
+        if (!cdir || !utility_util_is_directory(cdir)) {
             if (d == 1 && db_dirs[1]) free((void*)db_dirs[1]);
             continue;
         }
@@ -843,13 +843,13 @@ int omni_storage_list_packages(const char *pattern) {
         }
 
         while ((entry = readdir(dir)) != NULL) {
-            bool is_dir;
+            int is_dir;
             char pkg_name[256];
             char pkg_ver[128];
             const char *ver_dash;
             char display_buf[512];
             int j;
-            bool duplicate = false;
+            int duplicate = 0;
 
             if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0 ||
                 strcmp(entry->d_name, "lists") == 0 || strcmp(entry->d_name, "host") == 0) continue;
@@ -875,9 +875,9 @@ int omni_storage_list_packages(const char *pattern) {
                 if (nlen >= sizeof(pkg_name)) nlen = sizeof(pkg_name) - 1;
                 memcpy(pkg_name, entry->d_name, nlen);
                 pkg_name[nlen] = '\0';
-                runepkg_secure_strcpy(pkg_ver, sizeof(pkg_ver), ver_dash + 1);
+                utility_defensive_secure_strcpy(pkg_ver, sizeof(pkg_ver), ver_dash + 1);
             } else {
-                runepkg_secure_strcpy(pkg_name, sizeof(pkg_name), entry->d_name);
+                utility_defensive_secure_strcpy(pkg_name, sizeof(pkg_name), entry->d_name);
                 pkg_ver[0] = '\0';
             }
 
@@ -891,7 +891,7 @@ int omni_storage_list_packages(const char *pattern) {
             /* Deduplicate by package name */
             for (j = 0; j < count; j++) {
                 if (raw_names[j] && strcmp(raw_names[j], pkg_name) == 0) {
-                    duplicate = true;
+                    duplicate = 1;
                     break;
                 }
             }
@@ -900,7 +900,7 @@ int omni_storage_list_packages(const char *pattern) {
             if (pkg_ver[0] != '\0') {
                 snprintf(display_buf, sizeof(display_buf), "%s (%s)", pkg_name, pkg_ver);
             } else {
-                runepkg_secure_strcpy(display_buf, sizeof(display_buf), pkg_name);
+                utility_defensive_secure_strcpy(display_buf, sizeof(display_buf), pkg_name);
             }
 
             if (count >= capacity) {
@@ -971,7 +971,7 @@ int omni_storage_list_packages(const char *pattern) {
  * @brief Helper to scan a directory for subdirectories or specific files and add to a string array.
  * Note: This function no longer performs deduplication, which should be done by the caller.
  */
-static int scan_and_add_entries(const char *dir_path, char ***entries, int *count, int *capacity, bool subdirs_only, const char *suffix_filter, bool add_absolute) {
+static int scan_and_add_entries(const char *dir_path, char ***entries, int *count, int *capacity, int subdirs_only, const char *suffix_filter, int add_absolute) {
     DIR *dir;
     struct dirent *entry;
     if (!dir_path) return 0;
@@ -979,8 +979,8 @@ static int scan_and_add_entries(const char *dir_path, char ***entries, int *coun
     if (!dir) return 0;
 
     while ((entry = readdir(dir)) != NULL) {
-        bool is_dir;
-        bool is_reg;
+        int is_dir;
+        int is_reg;
         char *to_add = NULL;
 
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0 || strcmp(entry->d_name, "lists") == 0) continue;
@@ -1009,7 +1009,7 @@ static int scan_and_add_entries(const char *dir_path, char ***entries, int *coun
         }
 
         if (add_absolute) {
-            char *full_path = runepkg_util_concat_path(dir_path, entry->d_name);
+            char *full_path = utility_util_concat_path(dir_path, entry->d_name);
             if (full_path) {
                 if (is_dir) {
                     to_add = malloc(strlen(full_path) + 2);
@@ -1048,7 +1048,7 @@ static int scan_and_add_entries(const char *dir_path, char ***entries, int *coun
 }
 
 /**
- * @brief Builds the binary autocomplete index (runepkg_autocomplete.bin)
+ * @brief Builds the binary autocomplete index (utility_autocomplete.bin)
  */
 int omni_storage_build_autocomplete_index(void) {
     char **packages = NULL;
@@ -1065,25 +1065,25 @@ int omni_storage_build_autocomplete_index(void) {
     char *ptr;
 
     if (!g_omni_db_dir) {
-        runepkg_log_verbose("Error: runepkg database directory not configured.\n");
+        utility_log_verbose("Error: runepkg database directory not configured.\n");
         return -1;
     }
 
-    runepkg_log_verbose("Building consolidated autopool index...\n");
+    utility_log_verbose("Building consolidated autopool index...\n");
 
     /* 1. Scan installed packages */
-    if (scan_and_add_entries(g_omni_db_dir, &packages, &count, &capacity, true, NULL, false) != 0) {
-        runepkg_log_verbose("Error: Failed to scan database directory.\n");
+    if (scan_and_add_entries(g_omni_db_dir, &packages, &count, &capacity, 1, NULL, 0) != 0) {
+        utility_log_verbose("Error: Failed to scan database directory.\n");
         goto error_cleanup;
     }
 
     /* 1b. Scan persistent host-dpkg packages */
     {
-        char *host_db_path = runepkg_util_concat_path(g_omni_db_dir, "host");
+        char *host_db_path = utility_util_concat_path(g_omni_db_dir, "host");
         if (host_db_path) {
-            if (runepkg_util_is_directory(host_db_path)) {
-                if (scan_and_add_entries(host_db_path, &packages, &count, &capacity, true, NULL, false) != 0) {
-                    runepkg_log_verbose("Warning: Failed to scan host database directory.\n");
+            if (utility_util_is_directory(host_db_path)) {
+                if (scan_and_add_entries(host_db_path, &packages, &count, &capacity, 1, NULL, 0) != 0) {
+                    utility_log_verbose("Warning: Failed to scan host database directory.\n");
                 }
             }
             free(host_db_path);
@@ -1092,35 +1092,35 @@ int omni_storage_build_autocomplete_index(void) {
 
     /* 2. Scan build directory */
     if (g_build_dir) {
-        if (scan_and_add_entries(g_build_dir, &packages, &count, &capacity, true, NULL, true) != 0) {
-            runepkg_log_verbose("Error: Failed to scan build directory for subdirs.\n");
+        if (scan_and_add_entries(g_build_dir, &packages, &count, &capacity, 1, NULL, 1) != 0) {
+            utility_log_verbose("Error: Failed to scan build directory for subdirs.\n");
             goto error_cleanup;
         }
-        if (scan_and_add_entries(g_build_dir, &packages, &count, &capacity, false, ".dsc", true) != 0) {
-            runepkg_log_verbose("Error: Failed to scan build directory for .dsc files.\n");
+        if (scan_and_add_entries(g_build_dir, &packages, &count, &capacity, 0, ".dsc", 1) != 0) {
+            utility_log_verbose("Error: Failed to scan build directory for .dsc files.\n");
             goto error_cleanup;
         }
     }
 
     /* 3. Scan debs directory */
     if (g_debs_dir) {
-        if (scan_and_add_entries(g_debs_dir, &packages, &count, &capacity, false, ".deb", true) != 0) {
-            runepkg_log_verbose("Error: Failed to scan debs directory for .deb files.\n");
+        if (scan_and_add_entries(g_debs_dir, &packages, &count, &capacity, 0, ".deb", 1) != 0) {
+            utility_log_verbose("Error: Failed to scan debs directory for .deb files.\n");
             goto error_cleanup;
         }
     }
 
     /* 4. Scan download directory and architecture-scoped subdirectories */
     if (g_download_dir) {
-        scan_and_add_entries(g_download_dir, &packages, &count, &capacity, false, ".deb", true);
+        scan_and_add_entries(g_download_dir, &packages, &count, &capacity, 0, ".deb", 1);
         {
             char sub_buf[PATH_MAX];
             const char *subdirs[] = {"amd64", "arm64", "i386", "armhf", "all", "noarch"};
             int s;
             for (s = 0; s < 6; s++) {
                 snprintf(sub_buf, sizeof(sub_buf), "%s/%s", g_download_dir, subdirs[s]);
-                if (runepkg_util_file_exists(sub_buf)) {
-                    scan_and_add_entries(sub_buf, &packages, &count, &capacity, false, ".deb", true);
+                if (utility_util_file_exists(sub_buf)) {
+                    scan_and_add_entries(sub_buf, &packages, &count, &capacity, 0, ".deb", 1);
                 }
             }
         }
@@ -1170,7 +1170,7 @@ int omni_storage_build_autocomplete_index(void) {
     }
 
     if (count == 0) {
-        runepkg_log_verbose("No packages or build directories found, building empty conflicts index.\n");
+        utility_log_verbose("No packages or build directories found, building empty conflicts index.\n");
         if (packages) free(packages);
         omni_storage_build_conflicts_breaks_index();
         return 0;
@@ -1195,11 +1195,11 @@ int omni_storage_build_autocomplete_index(void) {
         strings_size += strlen(packages[i]) + 1;
     }
 
-    snprintf(index_path, sizeof(index_path), "%s/runepkg_autocomplete.bin", g_omni_db_dir);
+    snprintf(index_path, sizeof(index_path), "%s/utility_autocomplete.bin", g_omni_db_dir);
 
     fp = fopen(index_path, "wb");
     if (!fp) {
-        runepkg_log_verbose("Error: Cannot create index file: %s\n", index_path);
+        utility_log_verbose("Error: Cannot create index file: %s\n", index_path);
         goto error_cleanup;
     }
 
@@ -1237,13 +1237,13 @@ int omni_storage_build_autocomplete_index(void) {
     free(string_blob);
 
     if (chmod(index_path, 0644) != 0) {
-        runepkg_log_verbose("Warning: Failed to set permissions on autocomplete index\n");
+        utility_log_verbose("Warning: Failed to set permissions on autocomplete index\n");
     }
 
     for (i = 0; i < count; i++) free(packages[i]);
     free(packages);
 
-    runepkg_log_verbose("Autocomplete index built: %d entries, %s\n", count, index_path);
+    utility_log_verbose("Autocomplete index built: %d entries, %s\n", count, index_path);
 
     /* Also build the conflicts/breaks binary index */
     omni_storage_build_conflicts_breaks_index();
@@ -1275,7 +1275,7 @@ static void parse_relation_items(const char *src_pkg, const char *src_ver, const
 
     token = strtok_r(copy, ",", &saveptr);
     while (token) {
-        char *item = runepkg_util_trim_whitespace(token);
+        char *item = utility_util_trim_whitespace(token);
         if (item && item[0] != '\0') {
             char target_pkg[128];
             char constraint[64];
@@ -1291,14 +1291,14 @@ static void parse_relation_items(const char *src_pkg, const char *src_ver, const
                 memcpy(target_pkg, item, name_len);
                 target_pkg[name_len] = '\0';
 
-                runepkg_util_safe_strncpy(constraint, paren, sizeof(constraint));
+                utility_util_safe_strncpy(constraint, paren, sizeof(constraint));
             } else {
-                runepkg_util_safe_strncpy(target_pkg, item, sizeof(target_pkg));
+                utility_util_safe_strncpy(target_pkg, item, sizeof(target_pkg));
             }
 
             {
-                char *t_trim = runepkg_util_trim_whitespace(target_pkg);
-                char *c_trim = runepkg_util_trim_whitespace(constraint);
+                char *t_trim = utility_util_trim_whitespace(target_pkg);
+                char *c_trim = utility_util_trim_whitespace(constraint);
 
                 if (t_trim && t_trim[0] != '\0') {
                     uint32_t off_src_pkg, off_src_ver, off_target_pkg, off_constraint;
@@ -1358,14 +1358,14 @@ int omni_storage_build_conflicts_breaks_index(void) {
 
     if (!g_omni_db_dir) return -1;
 
-    runepkg_log_verbose("Building conflicts/breaks binary index...\n");
+    utility_log_verbose("Building conflicts/breaks binary index...\n");
 
     db_dirs[0] = g_omni_db_dir;
-    db_dirs[1] = runepkg_util_concat_path(g_omni_db_dir, "host");
+    db_dirs[1] = utility_util_concat_path(g_omni_db_dir, "host");
 
     for (db_idx = 0; db_idx < 2; db_idx++) {
         const char *current_db = db_dirs[db_idx];
-        if (!current_db || !runepkg_util_is_directory(current_db)) {
+        if (!current_db || !utility_util_is_directory(current_db)) {
             if (db_idx == 1 && db_dirs[1]) free((void*)db_dirs[1]);
             continue;
         }
@@ -1393,7 +1393,7 @@ int omni_storage_build_conflicts_breaks_index(void) {
                     memcpy(pkg_name, entry->d_name, name_len);
                     pkg_name[name_len] = '\0';
                 }
-                runepkg_secure_strcpy(pkg_ver, sizeof(pkg_ver), sep + 1);
+                utility_defensive_secure_strcpy(pkg_ver, sizeof(pkg_ver), sep + 1);
 
                 if (omni_storage_read_package_info(pkg_name, pkg_ver, &info) == 0) {
                     if (info.conflicts) {
@@ -1462,7 +1462,7 @@ int omni_storage_build_conflicts_breaks_index(void) {
     if (entries) free(entries);
     if (string_table) free(string_table);
 
-    runepkg_log_verbose("Conflicts/breaks index built: %u entries\n", entry_count);
+    utility_log_verbose("Conflicts/breaks index built: %u entries\n", entry_count);
     return 0;
 }
 
@@ -1471,7 +1471,7 @@ static int get_installed_package_version(const char *pkg_name, char *out_ver, si
     if (!pkg_name || !out_ver) return 0;
     if (omni_storage_read_package_info(pkg_name, NULL, &info) == 0) {
         if (info.version) {
-            runepkg_secure_strcpy(out_ver, ver_size, info.version);
+            utility_defensive_secure_strcpy(out_ver, ver_size, info.version);
             utility_pack_free_package_info(&info);
             return 1;
         }
@@ -1492,11 +1492,11 @@ static int does_package_provide_virtual(const char *pkg_name, const char *virt_n
                 char *ptoken, *psave = NULL;
                 ptoken = strtok_r(pcopy, ",", &psave);
                 while (ptoken) {
-                    char *vname = runepkg_util_trim_whitespace(ptoken);
+                    char *vname = utility_util_trim_whitespace(ptoken);
                     if (vname && vname[0] != '\0') {
                         char *paren = strchr(vname, '(');
                         if (paren) *paren = '\0';
-                        vname = runepkg_util_trim_whitespace(vname);
+                        vname = utility_util_trim_whitespace(vname);
                         if (vname && strcmp(vname, virt_name) == 0) {
                             free(pcopy);
                             utility_pack_free_package_info(&info);
@@ -1536,7 +1536,7 @@ static int get_batch_or_installed_version(const char *target_pkg, char *out_ver,
     if (g_batch_planned_packages) {
         PkgInfo *planned = utility_hash_search(g_batch_planned_packages, target_pkg);
         if (planned && planned->version && planned->version[0] != '\0') {
-            runepkg_secure_strcpy(out_ver, ver_size, planned->version);
+            utility_defensive_secure_strcpy(out_ver, ver_size, planned->version);
             return 1;
         }
     }
@@ -1599,14 +1599,14 @@ int omni_storage_check_conflict(const char *pkg_name, const char *pkg_version, c
                 if (strcmp(tpkg, pkg_name) != 0 &&
                     !does_package_provide_virtual(pkg_name, tpkg) &&
                     !is_virtual_dummy_provided_by(tpkg, pkg_name)) {
-                    bool tpkg_in_batch = (g_batch_planned_packages && utility_hash_search(g_batch_planned_packages, tpkg) != NULL);
+                    int tpkg_in_batch = (g_batch_planned_packages && utility_hash_search(g_batch_planned_packages, tpkg) != NULL);
                     char inst_ver[128];
                     if (get_batch_or_installed_version(tpkg, inst_ver, sizeof(inst_ver))) {
-                        bool is_conflict = true;
+                        int is_conflict = 1;
                         if (cons && cons[0] != '\0') {
                             is_conflict = (utility_util_check_version_constraint(inst_ver, cons) == 1);
                         } else if (tpkg_in_batch) {
-                            is_conflict = false;
+                            is_conflict = 0;
                         }
                         if (is_conflict) {
                             if (conflict_target && target_size > 0) {
@@ -1622,14 +1622,14 @@ int omni_storage_check_conflict(const char *pkg_name, const char *pkg_version, c
                 if (strcmp(spkg, pkg_name) != 0 &&
                     !does_package_provide_virtual(pkg_name, spkg) &&
                     !is_virtual_dummy_provided_by(spkg, pkg_name)) {
-                    bool spkg_in_batch = (g_batch_planned_packages && utility_hash_search(g_batch_planned_packages, spkg) != NULL);
+                    int spkg_in_batch = (g_batch_planned_packages && utility_hash_search(g_batch_planned_packages, spkg) != NULL);
                     char inst_ver[128];
                     if (get_batch_or_installed_version(spkg, inst_ver, sizeof(inst_ver))) {
-                        bool is_conflict = true;
+                        int is_conflict = 1;
                         if (cons && cons[0] != '\0' && pkg_version && pkg_version[0] != '\0') {
                             is_conflict = (utility_util_check_version_constraint(pkg_version, cons) == 1);
                         } else if (spkg_in_batch) {
-                            is_conflict = false;
+                            is_conflict = 0;
                         }
                         if (is_conflict) {
                             if (conflict_target && target_size > 0) {
@@ -1647,12 +1647,12 @@ int omni_storage_check_conflict(const char *pkg_name, const char *pkg_version, c
             if (strcmp(tpkg, pkg_name) == 0 && strcmp(spkg, pkg_name) != 0 &&
                 !does_package_provide_virtual(pkg_name, spkg) &&
                 !is_virtual_dummy_provided_by(spkg, pkg_name)) {
-                bool spkg_in_batch = (g_batch_planned_packages && utility_hash_search(g_batch_planned_packages, spkg) != NULL);
+                int spkg_in_batch = (g_batch_planned_packages && utility_hash_search(g_batch_planned_packages, spkg) != NULL);
                 char inst_ver[128];
                 if (get_batch_or_installed_version(spkg, inst_ver, sizeof(inst_ver))) {
-                    bool is_break = true;
+                    int is_break = 1;
                     if (spkg_in_batch) {
-                        is_break = false;
+                        is_break = 0;
                     } else if (cons && cons[0] != '\0' && pkg_version && pkg_version[0] != '\0') {
                         is_break = (utility_util_check_version_constraint(pkg_version, cons) == 1);
                     }
@@ -1670,15 +1670,15 @@ int omni_storage_check_conflict(const char *pkg_name, const char *pkg_version, c
             if (strcmp(spkg, pkg_name) == 0 && strcmp(tpkg, pkg_name) != 0 &&
                 !does_package_provide_virtual(pkg_name, tpkg) &&
                 !is_virtual_dummy_provided_by(tpkg, pkg_name)) {
-                bool tpkg_in_batch = (g_batch_planned_packages && utility_hash_search(g_batch_planned_packages, tpkg) != NULL);
+                int tpkg_in_batch = (g_batch_planned_packages && utility_hash_search(g_batch_planned_packages, tpkg) != NULL);
                 char inst_ver[128];
                 if (get_batch_or_installed_version(tpkg, inst_ver, sizeof(inst_ver))) {
-                    bool is_break = true;
+                    int is_break = 1;
                     if (tpkg_in_batch) {
                         if (cons && cons[0] != '\0') {
                             is_break = (utility_util_check_version_constraint(inst_ver, cons) == 1);
                         } else {
-                            is_break = false;
+                            is_break = 0;
                         }
                     } else if (cons && cons[0] != '\0') {
                         is_break = (utility_util_check_version_constraint(inst_ver, cons) == 1);

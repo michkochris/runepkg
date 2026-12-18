@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_GRAYMATTER_H
-#define RUNEPKG_GRAYMATTER_H
+#ifndef UTILITY_GRAYMATTER_H
+#define UTILITY_GRAYMATTER_H
 
 #include "utility_graymatter.h"
 
-#define runepkg_graymatter_purge utility_graymatter_purge
-#define runepkg_graymatter_plunger utility_graymatter_plunger
-#define runepkg_graymatter_validate_deb_meta utility_graymatter_validate_deb_meta
-#define runepkg_graymatter_validate_payload utility_graymatter_validate_payload
-#define runepkg_graymatter_assert_boundary utility_graymatter_assert_boundary
-#define runepkg_graymatter_shield_check utility_graymatter_shield_check
-#define runepkg_graymatter_probe_environment utility_graymatter_probe_environment
+#define utility_graymatter_purge utility_graymatter_purge
+#define utility_graymatter_plunger utility_graymatter_plunger
+#define utility_graymatter_validate_deb_meta utility_graymatter_validate_deb_meta
+#define utility_graymatter_validate_payload utility_graymatter_validate_payload
+#define utility_graymatter_assert_boundary utility_graymatter_assert_boundary
+#define utility_graymatter_shield_check utility_graymatter_shield_check
+#define utility_graymatter_probe_environment utility_graymatter_probe_environment
 
-#endif /* RUNEPKG_GRAYMATTER_H */
+#endif /* UTILITY_GRAYMATTER_H */

@@ -2,7 +2,7 @@
 - Filename:    utility_graymatter.h
 - Author:      <michkochris@gmail.com>
 - Date:        2026-11-28
-- Description: Static C89 <-> C++ ABI FFI bridge exposing the clean-room matter core to C++17 runepkg and runas
+- Description: Static C89 <-> C++ ABI FFI bridge exposing the clean-room matter core to C++17 utility and core
 - LICENSE:     GPLv3
 -
 - GPLv3 is the platinum shield of open source software and freedom.

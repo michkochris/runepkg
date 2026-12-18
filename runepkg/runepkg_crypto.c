@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_crypto.c
+- Filename:    utility_crypto.c
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-04
 - Description: Cryptographic verification engine, digital signature checks, and integrity validation for runepkg packages
@@ -11,21 +11,21 @@
 -
  ******************************************************************************/
 
-#include "runepkg_portable.h"
+#include "utility_portable.h"
 #include "runepkg_crypto.h"
 #include "runepkg_util.h"
-#include "runepkg_defensive.h"
-#include "runepkg_host.h"
+#include "utility_defensive.h"
+#include "utility_host.h"
 
 #ifdef ENABLE_CPP_FFI
-#include "runepkg_cpp_ffi.h"
+#include "utility_cpp_ffi.h"
 #endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <libgen.h>
 
-extern bool g_verify_signatures; /* Defined in runepkg_config.c */
+extern int g_verify_signatures; /* Defined in utility_config.c */
 
 static char* get_pkg_name_from_path(const char* file_path) {
     char* bname = strdup(file_path);
@@ -38,11 +38,11 @@ static char* get_pkg_name_from_path(const char* file_path) {
     return result;
 }
 
-bool runepkg_crypto_is_enabled(void) {
+int utility_crypto_is_enabled(void) {
     return g_verify_signatures;
 }
 
-int runepkg_crypto_verify_file(const char *file_path, const char *signature_path) {
+int utility_crypto_verify_file(const char *file_path, const char *signature_path) {
     char *gpg_path = "/usr/bin/gpg";
     char *argv[8];
     int result;
@@ -50,11 +50,11 @@ int runepkg_crypto_verify_file(const char *file_path, const char *signature_path
 
     if (!file_path || !signature_path) return -1;
 
-    runepkg_util_log_verbose("Verifying signature: %s (detached: %s)\n", file_path, signature_path);
+    utility_util_log_verbose("Verifying signature: %s (detached: %s)\n", file_path, signature_path);
 
     /* Security Check: Validate paths */
-    if (runepkg_validate_path(file_path) != RUNEPKG_SUCCESS ||
-        runepkg_validate_path(signature_path) != RUNEPKG_SUCCESS) {
+    if (utility_validate_path(file_path) != UTILITY_SUCCESS ||
+        utility_validate_path(signature_path) != UTILITY_SUCCESS) {
         return -1;
     }
 
@@ -68,10 +68,10 @@ int runepkg_crypto_verify_file(const char *file_path, const char *signature_path
     argv[7] = NULL;
 
     /* Security: gpgv doesn't need root, use sandbox if we are privileged */
-    if (runepkg_host_is_privileged()) {
-        result = runepkg_util_execute_command_sandbox(gpg_path, argv);
+    if (utility_host_is_privileged()) {
+        result = utility_util_execute_command_sandbox(gpg_path, argv);
     } else {
-        result = runepkg_util_execute_command_silent(gpg_path, argv);
+        result = utility_util_execute_command_silent(gpg_path, argv);
     }
 
     pkg_name = get_pkg_name_from_path(file_path);

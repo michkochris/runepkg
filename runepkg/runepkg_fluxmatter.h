@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_FLUXMATTER_H
-#define RUNEPKG_FLUXMATTER_H
+#ifndef UTILITY_FLUXMATTER_H
+#define UTILITY_FLUXMATTER_H
 
 #include "utility_fluxmatter.h"
 
-#define runepkg_fluxmatter_purge utility_fluxmatter_purge
-#define runepkg_fluxmatter_plunger utility_fluxmatter_plunger
-#define runepkg_fluxmatter_validate_deb_meta utility_fluxmatter_validate_deb_meta
-#define runepkg_fluxmatter_validate_payload utility_fluxmatter_validate_payload
-#define runepkg_fluxmatter_assert_boundary utility_fluxmatter_assert_boundary
-#define runepkg_fluxmatter_shield_check utility_fluxmatter_shield_check
-#define runepkg_fluxmatter_probe_environment utility_fluxmatter_probe_environment
+#define utility_fluxmatter_purge utility_fluxmatter_purge
+#define utility_fluxmatter_plunger utility_fluxmatter_plunger
+#define utility_fluxmatter_validate_deb_meta utility_fluxmatter_validate_deb_meta
+#define utility_fluxmatter_validate_payload utility_fluxmatter_validate_payload
+#define utility_fluxmatter_assert_boundary utility_fluxmatter_assert_boundary
+#define utility_fluxmatter_shield_check utility_fluxmatter_shield_check
+#define utility_fluxmatter_probe_environment utility_fluxmatter_probe_environment
 
-#endif /* RUNEPKG_FLUXMATTER_H */
+#endif /* UTILITY_FLUXMATTER_H */

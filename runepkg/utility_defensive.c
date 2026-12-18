@@ -17,26 +17,26 @@
 #include <ctype.h>
 
 /* Memory debugging globals */
-#ifdef RUNEPKG_DEBUG_MEMORY
+#ifdef UTILITY_DEBUG_MEMORY
 static size_t total_allocated = 0;
 static size_t allocation_count = 0;
 #endif
 
 /* --- Secure Memory Management --- */
 
-void* runepkg_secure_malloc(size_t size) {
+void* utility_secure_malloc(size_t size) {
     void* ptr;
 
     /* Validate size */
     if (size == 0) {
-        runepkg_util_error("Attempted to allocate 0 bytes\n");
+        utility_util_error("Attempted to allocate 0 bytes\n");
         errno = EINVAL;
         return NULL;
     }
     
-    if (size > RUNEPKG_MAX_ALLOC_SIZE) {
-        runepkg_util_error("Allocation size %lu exceeds maximum %d bytes\n",
-                          (unsigned long)size, RUNEPKG_MAX_ALLOC_SIZE);
+    if (size > UTILITY_MAX_ALLOC_SIZE) {
+        utility_util_error("Allocation size %lu exceeds maximum %d bytes\n",
+                          (unsigned long)size, UTILITY_MAX_ALLOC_SIZE);
         errno = ENOMEM;
         return NULL;
     }
@@ -46,100 +46,100 @@ void* runepkg_secure_malloc(size_t size) {
     ptr = malloc(size);
     if (!ptr) {
         int err = ENOMEM;
-        runepkg_util_error("Failed to allocate %lu bytes (errno: %d)\n", (unsigned long)size, err);
+        utility_util_error("Failed to allocate %lu bytes (errno: %d)\n", (unsigned long)size, err);
         return NULL;
     }
     
     /* Zero the memory for security */
     memset(ptr, 0, size);
     
-#ifdef RUNEPKG_DEBUG_MEMORY
+#ifdef UTILITY_DEBUG_MEMORY
     total_allocated += size;
     allocation_count++;
-    runepkg_util_log_debug("Allocated %lu bytes at %p (total: %lu)\n",
+    utility_util_log_debug("Allocated %lu bytes at %p (total: %lu)\n",
                           (unsigned long)size, ptr, (unsigned long)total_allocated);
 #endif
     
     return ptr;
 }
 
-void* runepkg_secure_calloc(size_t count, size_t size) {
+void* utility_secure_calloc(size_t count, size_t size) {
     size_t total_size;
     void* ptr;
 
     /* Check for overflow */
     if (count > 0 && size > SIZE_MAX / count) {
-        runepkg_util_error("Integer overflow in calloc: %lu * %lu\n", (unsigned long)count, (unsigned long)size);
+        utility_util_error("Integer overflow in calloc: %lu * %lu\n", (unsigned long)count, (unsigned long)size);
         errno = ENOMEM;
         return NULL;
     }
     
     total_size = count * size;
-    if (total_size > RUNEPKG_MAX_ALLOC_SIZE) {
-        runepkg_util_error("Calloc size %lu exceeds maximum %d bytes\n",
-                          (unsigned long)total_size, RUNEPKG_MAX_ALLOC_SIZE);
+    if (total_size > UTILITY_MAX_ALLOC_SIZE) {
+        utility_util_error("Calloc size %lu exceeds maximum %d bytes\n",
+                          (unsigned long)total_size, UTILITY_MAX_ALLOC_SIZE);
         errno = ENOMEM;
         return NULL;
     }
     
     ptr = calloc(count, size);
     if (!ptr && total_size > 0) {
-        runepkg_util_error("Failed to calloc %lu elements of %lu bytes\n", (unsigned long)count, (unsigned long)size);
+        utility_util_error("Failed to calloc %lu elements of %lu bytes\n", (unsigned long)count, (unsigned long)size);
         return NULL;
     }
     
-#ifdef RUNEPKG_DEBUG_MEMORY
+#ifdef UTILITY_DEBUG_MEMORY
     total_allocated += total_size;
     allocation_count++;
-    runepkg_util_log_debug("Calloced %lu bytes at %p (total: %lu)\n",
+    utility_util_log_debug("Calloced %lu bytes at %p (total: %lu)\n",
                           (unsigned long)total_size, ptr, (unsigned long)total_allocated);
 #endif
     
     return ptr;
 }
 
-void* runepkg_secure_realloc(void* ptr, size_t new_size) {
+void* utility_secure_realloc(void* ptr, size_t new_size) {
     void* new_ptr;
 
-    if (new_size > RUNEPKG_MAX_ALLOC_SIZE) {
-        runepkg_util_error("Realloc size %lu exceeds maximum %d bytes\n",
-                          (unsigned long)new_size, RUNEPKG_MAX_ALLOC_SIZE);
+    if (new_size > UTILITY_MAX_ALLOC_SIZE) {
+        utility_util_error("Realloc size %lu exceeds maximum %d bytes\n",
+                          (unsigned long)new_size, UTILITY_MAX_ALLOC_SIZE);
         errno = ENOMEM;
         return NULL;
     }
     
     new_ptr = realloc(ptr, new_size);
     if (!new_ptr && new_size > 0) {
-        runepkg_util_error("Failed to realloc to %lu bytes\n", (unsigned long)new_size);
+        utility_util_error("Failed to realloc to %lu bytes\n", (unsigned long)new_size);
         return NULL;
     }
     
-#ifdef RUNEPKG_DEBUG_MEMORY
-    runepkg_util_log_debug("Realloced %p to %lu bytes -> %p\n", ptr, (unsigned long)new_size, new_ptr);
+#ifdef UTILITY_DEBUG_MEMORY
+    utility_util_log_debug("Realloced %p to %lu bytes -> %p\n", ptr, (unsigned long)new_size, new_ptr);
 #endif
     
     return new_ptr;
 }
 
-char* runepkg_secure_strdup(const char* str) {
+char* utility_secure_strdup(const char* str) {
     size_t len;
     char* dup;
 
     if (!str) {
-        runepkg_util_error("Attempted to strdup NULL string\n");
+        utility_util_error("Attempted to strdup NULL string\n");
         errno = EINVAL;
         return NULL;
     }
     
     len = strlen(str);
-    if (len > RUNEPKG_MAX_STRING_LEN) {
-        runepkg_util_error("String length %lu exceeds maximum %d\n",
-                          (unsigned long)len, RUNEPKG_MAX_STRING_LEN);
+    if (len > UTILITY_MAX_STRING_LEN) {
+        utility_util_error("String length %lu exceeds maximum %d\n",
+                          (unsigned long)len, UTILITY_MAX_STRING_LEN);
         errno = ENOMEM;
         return NULL;
     }
     
-    dup = runepkg_secure_malloc(len + 1);
+    dup = utility_secure_malloc(len + 1);
     if (!dup) {
         return NULL;
     }
@@ -148,19 +148,19 @@ char* runepkg_secure_strdup(const char* str) {
     return dup;
 }
 
-char* runepkg_secure_strndup(const char* str, size_t max_len) {
+char* utility_secure_strndup(const char* str, size_t max_len) {
     size_t len = 0;
     char* dup;
 
     if (!str) {
-        runepkg_util_error("Attempted to strndup NULL string\n");
+        utility_util_error("Attempted to strndup NULL string\n");
         errno = EINVAL;
         return NULL;
     }
     
-    if (max_len > RUNEPKG_MAX_STRING_LEN) {
-        runepkg_util_error("Max length %lu exceeds maximum %d\n",
-                          (unsigned long)max_len, RUNEPKG_MAX_STRING_LEN);
+    if (max_len > UTILITY_MAX_STRING_LEN) {
+        utility_util_error("Max length %lu exceeds maximum %d\n",
+                          (unsigned long)max_len, UTILITY_MAX_STRING_LEN);
         errno = ENOMEM;
         return NULL;
     }
@@ -170,7 +170,7 @@ char* runepkg_secure_strndup(const char* str, size_t max_len) {
         len++;
     }
     
-    dup = runepkg_secure_malloc(len + 1);
+    dup = utility_secure_malloc(len + 1);
     if (!dup) {
         return NULL;
     }
@@ -180,8 +180,8 @@ char* runepkg_secure_strndup(const char* str, size_t max_len) {
     return dup;
 }
 
-void utility_secure_free(void** ptr, size_t size) {
-    if (!ptr || !*ptr) {
+void utility_secure_free(void* ptr_to_ptr, size_t size) {
+    void **ptr = (void **)ptr_to_ptr; if (!ptr || !*ptr) {
         return;
     }
     
@@ -190,8 +190,8 @@ void utility_secure_free(void** ptr, size_t size) {
         memset(*ptr, 0, size);
     }
     
-#ifdef RUNEPKG_DEBUG_MEMORY
-    runepkg_util_log_debug("Freeing %p (size: %lu)\n", *ptr, (unsigned long)size);
+#ifdef UTILITY_DEBUG_MEMORY
+    utility_util_log_debug("Freeing %p (size: %lu)\n", *ptr, (unsigned long)size);
     allocation_count--;
 #endif
     
@@ -205,70 +205,70 @@ utility_error_t utility_defensive_secure_strcpy(char* dest, size_t dest_size, co
     size_t src_len;
 
     if (!dest || !src) {
-        runepkg_util_error("NULL pointer in secure_strcpy\n");
-        return RUNEPKG_ERROR_NULL_POINTER;
+        utility_util_error("NULL pointer in secure_strcpy\n");
+        return UTILITY_ERROR_NULL_POINTER;
     }
     
     if (dest_size == 0) {
-        runepkg_util_error("Zero destination size in secure_strcpy\n");
-        return RUNEPKG_ERROR_INVALID_SIZE;
+        utility_util_error("Zero destination size in secure_strcpy\n");
+        return UTILITY_ERROR_INVALID_SIZE;
     }
     
     src_len = strlen(src);
     if (src_len >= dest_size) {
-        runepkg_util_error("Source string too long for destination: %lu >= %lu\n",
+        utility_util_error("Source string too long for destination: %lu >= %lu\n",
                           (unsigned long)src_len, (unsigned long)dest_size);
-        return RUNEPKG_ERROR_BUFFER_OVERFLOW;
+        return UTILITY_ERROR_BUFFER_OVERFLOW;
     }
     
     memcpy(dest, src, src_len + 1);
     return UTILITY_SUCCESS;
 }
 
-utility_error_t runepkg_secure_strcat(char* dest, size_t dest_size, const char* src) {
+utility_error_t utility_secure_strcat(char* dest, size_t dest_size, const char* src) {
     size_t dest_len;
     size_t src_len;
 
     if (!dest || !src) {
-        runepkg_util_error("NULL pointer in secure_strcat\n");
-        return RUNEPKG_ERROR_NULL_POINTER;
+        utility_util_error("NULL pointer in secure_strcat\n");
+        return UTILITY_ERROR_NULL_POINTER;
     }
     
     if (dest_size == 0) {
-        runepkg_util_error("Zero destination size in secure_strcat\n");
-        return RUNEPKG_ERROR_INVALID_SIZE;
+        utility_util_error("Zero destination size in secure_strcat\n");
+        return UTILITY_ERROR_INVALID_SIZE;
     }
     
     dest_len = strlen(dest);
     src_len = strlen(src);
     
     if (dest_len >= dest_size) {
-        runepkg_util_error("Destination already full: %lu >= %lu\n", (unsigned long)dest_len, (unsigned long)dest_size);
-        return RUNEPKG_ERROR_BUFFER_OVERFLOW;
+        utility_util_error("Destination already full: %lu >= %lu\n", (unsigned long)dest_len, (unsigned long)dest_size);
+        return UTILITY_ERROR_BUFFER_OVERFLOW;
     }
     
     if (dest_len + src_len >= dest_size) {
-        runepkg_util_error("Combined string too long: %lu + %lu >= %lu\n",
+        utility_util_error("Combined string too long: %lu + %lu >= %lu\n",
                           (unsigned long)dest_len, (unsigned long)src_len, (unsigned long)dest_size);
-        return RUNEPKG_ERROR_BUFFER_OVERFLOW;
+        return UTILITY_ERROR_BUFFER_OVERFLOW;
     }
     
     memcpy(dest + dest_len, src, src_len + 1);
     return UTILITY_SUCCESS;
 }
 
-char* runepkg_secure_path_concat(const char* dir, const char* file) {
+char* utility_secure_path_concat(const char* dir, const char* file) {
     size_t dir_len;
     size_t file_len;
-    bool is_traversal = false;
+    int is_traversal = 0;
     size_t flen;
-    bool needs_slash;
+    int needs_slash;
     size_t total_len;
     char* full_path;
     utility_error_t err;
 
     if (!dir || !file) {
-        runepkg_util_error("NULL pointer in path concatenation\n");
+        utility_util_error("NULL pointer in path concatenation\n");
         return NULL;
     }
     
@@ -285,78 +285,78 @@ char* runepkg_secure_path_concat(const char* dir, const char* file) {
     dir_len = strlen(dir);
     file_len = strlen(file);
     
-    if (dir_len > RUNEPKG_MAX_PATH_LEN || file_len > RUNEPKG_MAX_PATH_LEN) {
-        runepkg_util_error("Path component too long: dir=%lu, file=%lu (max=%d)\n",
-                          (unsigned long)dir_len, (unsigned long)file_len, RUNEPKG_MAX_PATH_LEN);
+    if (dir_len > UTILITY_MAX_PATH_LEN || file_len > UTILITY_MAX_PATH_LEN) {
+        utility_util_error("Path component too long: dir=%lu, file=%lu (max=%d)\n",
+                          (unsigned long)dir_len, (unsigned long)file_len, UTILITY_MAX_PATH_LEN);
         return NULL;
     }
     
     /* Check for directory traversal attempts */
     if (strcmp(file, "..") == 0 || strncmp(file, "../", 3) == 0 ||
         strstr(file, "/../") != NULL) {
-        is_traversal = true;
+        is_traversal = 1;
     } else {
         flen = strlen(file);
-        if (flen >= 3 && strcmp(file + flen - 3, "/..") == 0) is_traversal = true;
+        if (flen >= 3 && strcmp(file + flen - 3, "/..") == 0) is_traversal = 1;
     }
 
     if (is_traversal || strstr(file, "//")) {
-        runepkg_util_error("Suspicious file path: %s\n", file);
+        utility_util_error("Suspicious file path: %s\n", file);
         return NULL;
     }
     
     needs_slash = (dir_len > 0 && dir[dir_len - 1] != '/');
     total_len = dir_len + file_len + (needs_slash ? 1 : 0) + 1;
     
-    if (total_len > RUNEPKG_MAX_PATH_LEN) {
-        runepkg_util_error("Combined path too long: %lu > %d\n", (unsigned long)total_len, RUNEPKG_MAX_PATH_LEN);
+    if (total_len > UTILITY_MAX_PATH_LEN) {
+        utility_util_error("Combined path too long: %lu > %d\n", (unsigned long)total_len, UTILITY_MAX_PATH_LEN);
         return NULL;
     }
     
-    full_path = runepkg_secure_malloc(total_len);
+    full_path = utility_secure_malloc(total_len);
     if (!full_path) {
         return NULL;
     }
     
     err = utility_defensive_secure_strcpy(full_path, total_len, dir);
     if (err != UTILITY_SUCCESS) {
-        utility_secure_free((void**)&full_path, total_len);
+        utility_secure_free((void*)&full_path, total_len);
         return NULL;
     }
     
     if (needs_slash) {
-        err = runepkg_secure_strcat(full_path, total_len, "/");
+        err = utility_secure_strcat(full_path, total_len, "/");
         if (err != UTILITY_SUCCESS) {
-            utility_secure_free((void**)&full_path, total_len);
+            utility_secure_free((void*)&full_path, total_len);
             return NULL;
         }
     }
     
-    err = runepkg_secure_strcat(full_path, total_len, file);
+    err = utility_secure_strcat(full_path, total_len, file);
     if (err != UTILITY_SUCCESS) {
-        utility_secure_free((void**)&full_path, total_len);
+        utility_secure_free((void*)&full_path, total_len);
         return NULL;
     }
     
     return full_path;
 }
 
-char* runepkg_secure_sprintf(size_t max_len, const char* format, ...) {
+char* utility_secure_sprintf(size_t max_len, const char* format, ...) {
     char* buffer;
     va_list args;
     int result;
 
     if (!format) {
-        runepkg_util_error("NULL format in secure_sprintf\n");
+        utility_util_error("NULL format in secure_sprintf\n");
         return NULL;
     }
     
-    if (max_len > RUNEPKG_MAX_STRING_LEN) {
-        runepkg_util_error("Max length %lu exceeds limit %d\n", (unsigned long)max_len, RUNEPKG_MAX_STRING_LEN);
+    if (max_len > UTILITY_MAX_STRING_LEN) {
+        utility_util_error("Max length %lu exceeds limit %d\n", (unsigned long)max_len, UTILITY_MAX_STRING_LEN);
         return NULL;
     }
     
-    buffer = runepkg_secure_malloc(max_len + 1);
+    buffer = utility_secure_malloc(max_len + 1);
     if (!buffer) {
         return NULL;
     }
@@ -366,15 +366,15 @@ char* runepkg_secure_sprintf(size_t max_len, const char* format, ...) {
     va_end(args);
     
     if (result < 0 || (size_t)result > max_len) {
-        runepkg_util_error("sprintf formatting failed or truncated\n");
-        utility_secure_free((void**)&buffer, max_len + 1);
+        utility_util_error("sprintf formatting failed or truncated\n");
+        utility_secure_free((void*)&buffer, max_len + 1);
         return NULL;
     }
     
     return buffer;
 }
 
-int runepkg_secure_snprintf(char* dest, size_t dest_size, const char* format, ...) {
+int utility_secure_snprintf(char* dest, size_t dest_size, const char* format, ...) {
     va_list args;
     int result;
 
@@ -387,7 +387,7 @@ int runepkg_secure_snprintf(char* dest, size_t dest_size, const char* format, ..
     va_end(args);
 
     if (result < 0 || (size_t)result >= dest_size) {
-        runepkg_util_error("snprintf formatting failed or truncated\n");
+        utility_util_error("snprintf formatting failed or truncated\n");
         if (dest_size > 0) dest[dest_size - 1] = '\0';
         return -1;
     }
@@ -400,7 +400,7 @@ int runepkg_secure_snprintf(char* dest, size_t dest_size, const char* format, ..
 utility_error_t utility_validate_pointer(const void* ptr, const char* name) {
     if (!ptr) {
         utility_util_security_blocked("NULL pointer: %s\n", name ? name : "unknown");
-        return RUNEPKG_ERROR_NULL_POINTER;
+        return UTILITY_ERROR_NULL_POINTER;
     }
     return UTILITY_SUCCESS;
 }
@@ -414,9 +414,9 @@ utility_error_t utility_validate_string(const char* str, size_t max_len, const c
     
     len = strlen(str);
     if (len > max_len) {
-        runepkg_util_error("String %s too long: %lu > %lu\n",
+        utility_util_error("String %s too long: %lu > %lu\n",
                           name ? name : "unknown", (unsigned long)len, (unsigned long)max_len);
-        return RUNEPKG_ERROR_SIZE_LIMIT;
+        return UTILITY_ERROR_SIZE_LIMIT;
     }
     
     return UTILITY_SUCCESS;
@@ -424,29 +424,29 @@ utility_error_t utility_validate_string(const char* str, size_t max_len, const c
 
 utility_error_t utility_validate_size(size_t size, size_t max_size, const char* name) {
     if (size > max_size) {
-        runepkg_util_error("Size %s too large: %lu > %lu\n",
+        utility_util_error("Size %s too large: %lu > %lu\n",
                           name ? name : "unknown", (unsigned long)size, (unsigned long)max_size);
-        return RUNEPKG_ERROR_SIZE_LIMIT;
+        return UTILITY_ERROR_SIZE_LIMIT;
     }
     return UTILITY_SUCCESS;
 }
 
 utility_error_t utility_validate_file_count(int count) {
     if (count < 0) {
-        runepkg_util_error("Negative file count: %d\n", count);
-        return RUNEPKG_ERROR_INVALID_INPUT;
+        utility_util_error("Negative file count: %d\n", count);
+        return UTILITY_ERROR_INVALID_INPUT;
     }
     
-    if (count > RUNEPKG_MAX_FILE_COUNT) {
-        runepkg_util_error("File count too large: %d > %d\n", count, RUNEPKG_MAX_FILE_COUNT);
-        return RUNEPKG_ERROR_SIZE_LIMIT;
+    if (count > UTILITY_MAX_FILE_COUNT) {
+        utility_util_error("File count too large: %d > %d\n", count, UTILITY_MAX_FILE_COUNT);
+        return UTILITY_ERROR_SIZE_LIMIT;
     }
     
     return UTILITY_SUCCESS;
 }
 
 utility_error_t utility_validate_path(const char* path) {
-    utility_error_t err = utility_validate_string(path, RUNEPKG_MAX_PATH_LEN, "path");
+    utility_error_t err = utility_validate_string(path, UTILITY_MAX_PATH_LEN, "path");
     if (err != UTILITY_SUCCESS) {
         return err;
     }
@@ -456,21 +456,21 @@ utility_error_t utility_validate_path(const char* path) {
         if (strcmp(path, "..") == 0 || strncmp(path, "../", 3) == 0 ||
             strstr(path, "/../") != NULL) {
             utility_util_security_blocked("path traversal attempt: %s\n", path);
-            return RUNEPKG_ERROR_INVALID_INPUT;
+            return UTILITY_ERROR_INVALID_INPUT;
         }
 
         {
             size_t plen = strlen(path);
             if (plen >= 3 && strcmp(path + plen - 3, "/..") == 0) {
                 utility_util_security_blocked("path traversal attempt: %s\n", path);
-                return RUNEPKG_ERROR_INVALID_INPUT;
+                return UTILITY_ERROR_INVALID_INPUT;
             }
         }
     }
     
     if (strstr(path, "//")) {
         utility_util_security_blocked("multiple slashes in path: %s\n", path);
-        return RUNEPKG_ERROR_INVALID_INPUT;
+        return UTILITY_ERROR_INVALID_INPUT;
     }
 
     return UTILITY_SUCCESS;
@@ -489,39 +489,39 @@ char* utility_secure_read_file(const char* filepath, size_t max_size, size_t* ou
         return NULL;
     }
     
-    if (max_size > RUNEPKG_MAX_ALLOC_SIZE) {
-        runepkg_util_error("Max file size %lu exceeds limit %d\n", (unsigned long)max_size, RUNEPKG_MAX_ALLOC_SIZE);
+    if (max_size > UTILITY_MAX_ALLOC_SIZE) {
+        utility_util_error("Max file size %lu exceeds limit %d\n", (unsigned long)max_size, UTILITY_MAX_ALLOC_SIZE);
         return NULL;
     }
     
     file = fopen(filepath, "rb");
     if (!file) {
-        runepkg_util_error("Failed to open file: %s (errno: %d)\n", filepath, errno);
+        utility_util_error("Failed to open file: %s (errno: %d)\n", filepath, errno);
         return NULL;
     }
     
     if (fseek(file, 0, SEEK_END) != 0) {
-        runepkg_util_error("Failed to seek to end of file: %s\n", filepath);
+        utility_util_error("Failed to seek to end of file: %s\n", filepath);
         fclose(file);
         return NULL;
     }
     
     file_size = ftell(file);
     if (file_size < 0) {
-        runepkg_util_error("Failed to get file size: %s\n", filepath);
+        utility_util_error("Failed to get file size: %s\n", filepath);
         fclose(file);
         return NULL;
     }
     
     if ((size_t)file_size > max_size) {
-        runepkg_util_error("File too large: %ld > %lu\n", file_size, (unsigned long)max_size);
+        utility_util_error("File too large: %ld > %lu\n", file_size, (unsigned long)max_size);
         fclose(file);
         return NULL;
     }
     
     rewind(file);
     
-    buffer = runepkg_secure_malloc(file_size + 1);
+    buffer = utility_secure_malloc(file_size + 1);
     if (!buffer) {
         fclose(file);
         return NULL;
@@ -531,8 +531,8 @@ char* utility_secure_read_file(const char* filepath, size_t max_size, size_t* ou
     fclose(file);
     
     if (bytes_read != (size_t)file_size) {
-        runepkg_util_error("Failed to read complete file: %lu != %ld\n", (unsigned long)bytes_read, file_size);
-        utility_secure_free((void**)&buffer, file_size + 1);
+        utility_util_error("Failed to read complete file: %lu != %ld\n", (unsigned long)bytes_read, file_size);
+        utility_secure_free((void*)&buffer, file_size + 1);
         return NULL;
     }
     
@@ -551,17 +551,17 @@ const char* utility_error_string(utility_error_t error) {
     switch (error) {
         case UTILITY_SUCCESS:
             return "Success";
-        case RUNEPKG_ERROR_NULL_POINTER:
+        case UTILITY_ERROR_NULL_POINTER:
             return "NULL pointer error";
-        case RUNEPKG_ERROR_INVALID_SIZE:
+        case UTILITY_ERROR_INVALID_SIZE:
             return "Invalid size error";
-        case RUNEPKG_ERROR_MEMORY_ALLOCATION:
+        case UTILITY_ERROR_MEMORY_ALLOCATION:
             return "Memory allocation error";
-        case RUNEPKG_ERROR_BUFFER_OVERFLOW:
+        case UTILITY_ERROR_BUFFER_OVERFLOW:
             return "Buffer overflow error";
-        case RUNEPKG_ERROR_INVALID_INPUT:
+        case UTILITY_ERROR_INVALID_INPUT:
             return "Invalid input error";
-        case RUNEPKG_ERROR_SIZE_LIMIT:
+        case UTILITY_ERROR_SIZE_LIMIT:
             return "Size limit exceeded error";
         default:
             return "Unknown error";

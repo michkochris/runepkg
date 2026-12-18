@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_storage.h
+- Filename:    omni_storage.h
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-03
 - Description: Package database storage, status record format definitions, and disk layout headers
@@ -192,22 +192,22 @@ int omni_storage_check_conflict(const char *pkg_name, const char *pkg_version, c
 #endif
 
 
-#define runepkg_storage_create_package_directory omni_storage_create_package_directory
-#define runepkg_storage_write_package_info omni_storage_write_package_info
-#define runepkg_storage_read_package_info omni_storage_read_package_info
-#define runepkg_storage_load_host_file_list omni_storage_load_host_file_list
-#define runepkg_storage_remove_package omni_storage_remove_package
-#define runepkg_storage_remove_provided_dummies omni_storage_remove_provided_dummies
-#define runepkg_storage_find_provider omni_storage_find_provider
-#define runepkg_storage_remove_directory_tree omni_storage_remove_directory_tree
-#define runepkg_storage_package_exists omni_storage_package_exists
-#define runepkg_storage_remove_old_versions omni_storage_remove_old_versions
-#define runepkg_storage_list_packages omni_storage_list_packages
-#define runepkg_storage_get_package_path omni_storage_get_package_path
-#define runepkg_storage_print_package_info omni_storage_print_package_info
-#define runepkg_storage_build_autocomplete_index omni_storage_build_autocomplete_index
-#define runepkg_storage_build_conflicts_breaks_index omni_storage_build_conflicts_breaks_index
-#define runepkg_storage_check_conflict omni_storage_check_conflict
+#define utility_storage_create_package_directory omni_storage_create_package_directory
+#define utility_storage_write_package_info omni_storage_write_package_info
+#define utility_storage_read_package_info omni_storage_read_package_info
+#define utility_storage_load_host_file_list omni_storage_load_host_file_list
+#define utility_storage_remove_package omni_storage_remove_package
+#define utility_storage_remove_provided_dummies omni_storage_remove_provided_dummies
+#define utility_storage_find_provider omni_storage_find_provider
+#define utility_storage_remove_directory_tree omni_storage_remove_directory_tree
+#define utility_storage_package_exists omni_storage_package_exists
+#define utility_storage_remove_old_versions omni_storage_remove_old_versions
+#define utility_storage_list_packages omni_storage_list_packages
+#define utility_storage_get_package_path omni_storage_get_package_path
+#define utility_storage_print_package_info omni_storage_print_package_info
+#define utility_storage_build_autocomplete_index omni_storage_build_autocomplete_index
+#define utility_storage_build_conflicts_breaks_index omni_storage_build_conflicts_breaks_index
+#define utility_storage_check_conflict omni_storage_check_conflict
 
 #define utility_storage_remove_directory_tree omni_storage_remove_directory_tree
 #define utility_storage_check_conflict omni_storage_check_conflict

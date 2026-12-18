@@ -2,7 +2,7 @@
 - Filename:    utility_matter.h
 - Author:      <michkochris@gmail.com>
 - Date:        2026-11-28
-- Description: Shared Layer-0 C89 contracts: status codes, narrow stream interface, and normalized entry descriptors for runepkg and arch-utils
+- Description: Shared Layer-0 C89 contracts: status codes, narrow stream interface, and normalized entry descriptors for utility and arch-utils
 - LICENSE:     GPLv3
 -
 - GPLv3 is the platinum shield of open source software and freedom.
@@ -53,17 +53,12 @@ typedef enum {
     UTILITY_MATTER_ERR_OVERFLOW    = -16
 } utility_matter_status_t;
 
-typedef utility_matter_status_t runepkg_matter_status_t;
-#define RUNEPKG_MATTER_OK UTILITY_MATTER_OK
 
 typedef enum {
     UTILITY_MODE_HOST   = 0,
-    UTILITY_MODE_TARGET = 1,
-    RUNEPKG_MODE_HOST   = 0,
-    RUNEPKG_MODE_TARGET = 1
+    UTILITY_MODE_TARGET = 1
 } utility_exec_mode_t;
 
-typedef utility_exec_mode_t runepkg_exec_mode_t;
 
 /*
  * Magic-byte detected container / stream / binary formats.
@@ -137,16 +132,6 @@ struct utility_stream {
     int                     last_errno;
 };
 
-typedef utility_stream_t runepkg_stream_t;
-typedef utility_entry_t runepkg_entry_t;
-#define RUNEPKG_MATTER_OK UTILITY_MATTER_OK
-#define RUNEPKG_ENTRY_REG UTILITY_ENTRY_REG
-#define RUNEPKG_ENTRY_DIR UTILITY_ENTRY_DIR
-#define RUNEPKG_ENTRY_SYMLINK UTILITY_ENTRY_SYMLINK
-#define RUNEPKG_ENTRY_HARDLINK UTILITY_ENTRY_HARDLINK
-#define RUNEPKG_ENTRY_CHR UTILITY_ENTRY_CHR
-#define RUNEPKG_ENTRY_BLK UTILITY_ENTRY_BLK
-#define RUNEPKG_ENTRY_FIFO UTILITY_ENTRY_FIFO
 
 /*
  * Optional journal / progress callback used by voidmatter / neomatter

@@ -90,8 +90,8 @@ char* utility_repo_get_source_build_depends(const char *src_pkg_name);
 
 int utility_repo_install(const char *pkg_name);
 int utility_repo_install_multiple(const char **pkg_names, int count);
-char* utility_repo_download(const char *pkg_name, bool recursive);
-int utility_repo_download_multiple(const char **pkg_names, int count, bool recursive);
+char* utility_repo_download(const char *pkg_name, int recursive);
+int utility_repo_download_multiple(const char **pkg_names, int count, int recursive);
 int utility_repo_build_depends_download(const char *pkg_name);
 int utility_repo_build_depends_download_multiple(const char **pkg_names, int count);
 

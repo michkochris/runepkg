@@ -292,7 +292,7 @@ int utility_psychic_detect_target_arch(const char *sysroot_path, char *arch_buf,
 
     /* 1. If sysroot_path is provided, check if an architecture is already hinted/staged */
     if (sysroot_path && sysroot_path[0] != '\0') {
-        snprintf(marker_path, sizeof(marker_path), "%s/etc/runepkg_target_arch", sysroot_path);
+        snprintf(marker_path, sizeof(marker_path), "%s/etc/utility_target_arch", sysroot_path);
         if (utility_util_file_exists(marker_path)) {
             f = fopen(marker_path, "r");
             if (f) {
@@ -451,7 +451,7 @@ int utility_psychic_prophecy_check(const char *sysroot_path, const char *target_
     utility_util_create_dir_recursive(dir_buf, 0755);
 
     /* Store architecture marker (<deb_arch>:<gnu_triplet>) */
-    snprintf(marker_path, sizeof(marker_path), "%s/etc/runepkg_target_arch", sysroot_path);
+    snprintf(marker_path, sizeof(marker_path), "%s/etc/utility_target_arch", sysroot_path);
     f = fopen(marker_path, "w");
     if (f) {
         fprintf(f, "%s:%s\n", spec.deb_arch, spec.gnu_triplet);

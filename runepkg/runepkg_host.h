@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_host.h
+- Filename:    utility_host.h
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-05
 - Description: Host environment integration and sysroot management function declarations
@@ -18,9 +18,9 @@
 extern "C" {
 #endif
 
-#include "runepkg_portable.h"
+#include "utility_portable.h"
 #include <time.h>
-#include "runepkg_pack.h"
+#include "utility_package.h"
 
 /**
  * @brief Represents a package record on the host system.
@@ -39,14 +39,14 @@ typedef struct {
  * Detects host architecture, OS, and sets up base environment.
  * @return 0 on success, -1 on failure.
  */
-int runepkg_host_init(void);
+int utility_host_init(void);
 
 /**
  * @brief Synchronizes the host package database with the current system state.
  * Scans the local storage and host environment for consistency.
  * @return 0 on success, -1 on failure.
  */
-int runepkg_host_sync(void);
+int utility_host_sync(void);
 
 /**
  * @brief Collects all packages currently installed on the host.
@@ -54,21 +54,21 @@ int runepkg_host_sync(void);
  * @param out_count Number of packages found.
  * @return 0 on success, -1 on failure.
  */
-int runepkg_host_collect_installed(HostPackageInfo ***out_packages, int *out_count);
+int utility_host_collect_installed(HostPackageInfo ***out_packages, int *out_count);
 
 /**
  * @brief Registers a package installation with the host system.
  * @param pkg_info Information about the package being installed.
  * @return 0 on success, -1 on failure.
  */
-int runepkg_host_register_install(const PkgInfo *pkg_info);
+int utility_host_register_install(const PkgInfo *pkg_info);
 
 /**
  * @brief Unregisters a package removal from the host system.
  * @param pkg_name Name of the package being removed.
  * @return 0 on success, -1 on failure.
  */
-int runepkg_host_unregister_removal(const char *pkg_name);
+int utility_host_unregister_removal(const char *pkg_name);
 
 /**
  * @brief Queries the host for specific package information.
@@ -76,30 +76,30 @@ int runepkg_host_unregister_removal(const char *pkg_name);
  * @param out_info Pointer to store the result.
  * @return 1 if found, 0 if not, -1 on error.
  */
-int runepkg_host_query_package(const char *pkg_name, HostPackageInfo *out_info);
+int utility_host_query_package(const char *pkg_name, HostPackageInfo *out_info);
 
 /**
  * @brief Gets the host system architecture (e.g., "amd64", "arm64").
  * @return A constant string representing the architecture.
  */
-const char *runepkg_host_get_architecture(void);
+const char *utility_host_get_architecture(void);
 
 /**
  * @brief Checks if the current host is running under WSL (Windows Subsystem for Linux).
  * @return 1 if WSL, 0 otherwise.
  */
-int runepkg_host_is_wsl(void);
+int utility_host_is_wsl(void);
 
 /**
  * @brief Checks if the current user has host administrative privileges.
  * @return 1 if root/sudo, 0 otherwise.
  */
-int runepkg_host_is_privileged(void);
+int utility_host_is_privileged(void);
 
 /**
  * @brief Frees a list of HostPackageInfo pointers returned by collect_installed.
  */
-void runepkg_host_free_package_list(HostPackageInfo **packages, int count);
+void utility_host_free_package_list(HostPackageInfo **packages, int count);
 
 #ifdef __cplusplus
 }

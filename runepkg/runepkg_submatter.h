@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_SUBMATTER_H
-#define RUNEPKG_SUBMATTER_H
+#ifndef UTILITY_SUBMATTER_H
+#define UTILITY_SUBMATTER_H
 
 #include "utility_submatter.h"
 
-#define runepkg_submatter_purge utility_submatter_purge
-#define runepkg_submatter_plunger utility_submatter_plunger
-#define runepkg_submatter_validate_deb_meta utility_submatter_validate_deb_meta
-#define runepkg_submatter_validate_payload utility_submatter_validate_payload
-#define runepkg_submatter_assert_boundary utility_submatter_assert_boundary
-#define runepkg_submatter_shield_check utility_submatter_shield_check
-#define runepkg_submatter_probe_environment utility_submatter_probe_environment
+#define utility_submatter_purge utility_submatter_purge
+#define utility_submatter_plunger utility_submatter_plunger
+#define utility_submatter_validate_deb_meta utility_submatter_validate_deb_meta
+#define utility_submatter_validate_payload utility_submatter_validate_payload
+#define utility_submatter_assert_boundary utility_submatter_assert_boundary
+#define utility_submatter_shield_check utility_submatter_shield_check
+#define utility_submatter_probe_environment utility_submatter_probe_environment
 
-#endif /* RUNEPKG_SUBMATTER_H */
+#endif /* UTILITY_SUBMATTER_H */

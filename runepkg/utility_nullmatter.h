@@ -2,7 +2,7 @@
 - Filename:    utility_nullmatter.h
 - Author:      <michkochris@gmail.com>
 - Date:        2026-11-28
-- Description: Zero-external-binary rescue router and multi-call applet dispatcher for runepkg and arch-utils
+- Description: Zero-external-binary rescue router and multi-call applet dispatcher for utility and arch-utils
 - LICENSE:     GPLv3
 -
 - GPLv3 is the platinum shield of open source software and freedom.
@@ -75,9 +75,9 @@ int utility_nullmatter_dispatch(
  */
 void utility_nullmatter_print_applets(void);
 
-#define runepkg_nullmatter_is_applet utility_nullmatter_is_applet
-#define runepkg_nullmatter_dispatch  utility_nullmatter_dispatch
-#define runepkg_nullmatter_get_applets utility_nullmatter_get_applets
+#define utility_nullmatter_is_applet utility_nullmatter_is_applet
+#define utility_nullmatter_dispatch  utility_nullmatter_dispatch
+#define utility_nullmatter_get_applets utility_nullmatter_get_applets
 
 #ifdef __cplusplus
 }

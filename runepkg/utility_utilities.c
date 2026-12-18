@@ -1,3 +1,4 @@
+#include <time.h>
 /******************************************************************************
 - Filename:    utility_util.c
 - Author:      <michkochris@gmail.com>
@@ -50,8 +51,8 @@
 #define UTILITY_WEAK
 #endif
 
-UTILITY_WEAK bool g_verbose_mode = false;
-UTILITY_WEAK bool g_debug_mode = false;
+UTILITY_WEAK int g_verbose_mode = 0;
+UTILITY_WEAK int g_debug_mode = 0;
 UTILITY_WEAK char *g_system_install_root = NULL;
 UTILITY_WEAK char *g_target_sysroot = NULL;
 UTILITY_WEAK char *g_target_arch = NULL;
@@ -182,22 +183,6 @@ char *utility_secure_strcpy(char *dest, size_t dest_size, const char *src) {
     return utility_util_safe_strncpy(dest, src, dest_size);
 }
 
-char *utility_secure_path_concat(const char *dir, const char *file) {
-    size_t len;
-    char *res;
-    if (!dir && !file) return NULL;
-    if (!dir) return utility_secure_strdup(file);
-    if (!file) return utility_secure_strdup(dir);
-    len = strlen(dir) + strlen(file) + 2;
-    res = (char *)utility_secure_malloc(len);
-    if (!res) return NULL;
-    if (dir[0] != '\0' && dir[strlen(dir) - 1] == '/') {
-        snprintf(res, len, "%s%s", dir, file);
-    } else {
-        snprintf(res, len, "%s/%s", dir, file);
-    }
-    return res;
-}
 
 char *utility_util_concat_path(const char *dir, const char *file) {
     return utility_secure_path_concat(dir, file);
@@ -308,9 +293,9 @@ int utility_util_compare_versions(const char *v1, const char *v2) {
     return compare_collation(rev1, rev2);
 }
 
-/* --- Dependency Parsing (C89) --- */
+/* --- utility_tri_pkg_dep_t Parsing (C89) --- */
 
-void utility_util_free_dependency(Dependency *dep) {
+void utility_util_free_dependency(utility_tri_pkg_dep_t *dep) {
     if (!dep) return;
     free(dep->package);
     free(dep->qualifier);
@@ -381,126 +366,6 @@ int utility_util_check_version_constraint(const char *installed_version, const c
     return result;
 }
 
-Dependency **parse_depends_with_constraints(const char *depends) {
-    int count = 1;
-    const char *p;
-    Dependency **result;
-    char *copy;
-    char *token;
-    int i = 0;
-
-    if (!depends || *depends == '\0') return NULL;
-
-    for (p = depends; *p; p++) {
-        if (*p == ',') count++;
-    }
-
-    result = calloc((size_t)count + 1, sizeof(Dependency *));
-    if (!result) return NULL;
-
-    copy = strdup(depends);
-    if (!copy) {
-        free(result);
-        return NULL;
-    }
-
-    token = strtok(copy, ",");
-    while (token && i < count) {
-        char *pipe;
-        char *paren;
-        char *pkg_part;
-        char *extra;
-        char *colon;
-        char *qual_part;
-
-        while (*token == ' ' || *token == '\t') token++;
-        if (*token == '\0') {
-            token = strtok(NULL, ",");
-            continue;
-        }
-
-        pipe = strchr(token, '|');
-        if (pipe) *pipe = '\0';
-
-        result[i] = calloc(1, sizeof(Dependency));
-        if (!result[i]) {
-            int j;
-            for (j = 0; j < i; j++) {
-                utility_util_free_dependency(result[j]);
-                free(result[j]);
-            }
-            free(result);
-            free(copy);
-            return NULL;
-        }
-
-        qual_part = NULL;
-        paren = strchr(token, '(');
-        if (paren) {
-            char *inner;
-            char *end;
-            char *close;
-
-            *paren = '\0';
-            close = strchr(paren + 1, ')');
-            if (close) *close = '\0';
-
-            pkg_part = utility_util_trim_whitespace(token);
-            extra = strpbrk(pkg_part, "[<");
-            if (extra) *extra = '\0';
-
-            colon = strchr(pkg_part, ':');
-            if (colon) {
-                *colon = '\0';
-                qual_part = utility_util_trim_whitespace(colon + 1);
-            }
-
-            result[i]->package = strdup(utility_util_trim_whitespace(pkg_part));
-            result[i]->qualifier = (qual_part && *qual_part) ? strdup(qual_part) : NULL;
-
-            inner = paren + 1;
-            while (*inner && (*inner == ' ' || *inner == '(')) inner++;
-            end = inner + strlen(inner);
-            while (end > inner && (end[-1] == ' ' || end[-1] == ')')) {
-                end--;
-                *end = '\0';
-            }
-            result[i]->constraint = strdup(inner);
-        } else {
-            pkg_part = utility_util_trim_whitespace(token);
-            extra = strpbrk(pkg_part, "[<");
-            if (extra) *extra = '\0';
-
-            colon = strchr(pkg_part, ':');
-            if (colon) {
-                *colon = '\0';
-                qual_part = utility_util_trim_whitespace(colon + 1);
-            }
-
-            result[i]->package = strdup(utility_util_trim_whitespace(pkg_part));
-            result[i]->qualifier = (qual_part && *qual_part) ? strdup(qual_part) : NULL;
-            result[i]->constraint = NULL;
-        }
-
-        if (!result[i]->package || (qual_part && *qual_part && !result[i]->qualifier) ||
-            (paren && !result[i]->constraint)) {
-            int j;
-            for (j = 0; j <= i; j++) {
-                utility_util_free_dependency(result[j]);
-                free(result[j]);
-            }
-            free(result);
-            free(copy);
-            return NULL;
-        }
-
-        i++;
-        token = strtok(NULL, ",");
-    }
-
-    free(copy);
-    return result;
-}
 
 /* --- Path Containment Check (C89, normalizes '.' and '..') --- */
 
@@ -1065,7 +930,7 @@ char *utility_util_get_config_value(const char *filepath, const char *key, char 
     return value;
 }
 
-bool utility_util_parse_yes_no(const char *s, bool default_val) {
+int utility_util_parse_yes_no(const char *s, int default_val) {
     char buf[32];
     size_t j = 0;
     size_t i;
@@ -1077,21 +942,21 @@ bool utility_util_parse_yes_no(const char *s, bool default_val) {
         buf[j++] = (char)tolower((unsigned char)s[i]);
     buf[j] = '\0';
 
-    if (strcmp(buf, "yes") == 0 || strcmp(buf, "true") == 0 || strcmp(buf, "1") == 0 || strcmp(buf, "on") == 0)
-        return true;
-    if (strcmp(buf, "no") == 0 || strcmp(buf, "false") == 0 || strcmp(buf, "0") == 0 || strcmp(buf, "off") == 0)
-        return false;
+    if (strcmp(buf, "yes") == 0 || strcmp(buf, "1") == 0 || strcmp(buf, "1") == 0 || strcmp(buf, "on") == 0)
+        return 1;
+    if (strcmp(buf, "no") == 0 || strcmp(buf, "0") == 0 || strcmp(buf, "0") == 0 || strcmp(buf, "off") == 0)
+        return 0;
     return default_val;
 }
 
-bool utility_util_confirm(const char *prompt) {
+int utility_util_confirm(const char *prompt) {
     char resp[16];
     printf("%s [y/N] ", prompt);
     fflush(stdout);
     if (fgets(resp, sizeof(resp), stdin) && (resp[0] == 'y' || resp[0] == 'Y')) {
-        return true;
+        return 1;
     }
-    return false;
+    return 0;
 }
 
 /* --- Command Execution --- */
@@ -1165,7 +1030,7 @@ static void render_telemetry_bar(const char *command_path, float load_factor, in
     strncpy(cmd_name, base, 20);
     cmd_name[20] = '\0';
 
-    /* Exact runepkg style: "  -> name [runes] status" */
+    /* Exact utility style: "  -> name [runes] status" */
     printf("\r\033[K  \033[1;34m->\033[0m \033[1;36m%-20s\033[0m [%s", cmd_name, gauge_color);
     for (i = 0; i < bar_width; i++) {
         if (i < pos) printf("%s", ELDER_FUTHARK[i % 24]);
@@ -1284,7 +1149,7 @@ int utility_util_execute_command_to_file(const char *command_path, char *const a
                 fflush(stdout);
             }
 
-            usleep(500000);
+            { struct timespec req = {0, 500000000}; nanosleep(&req, NULL); }
         }
 
         /* Ensure child is resumed before finishing if it was left paused */
@@ -1848,37 +1713,12 @@ void utility_util_print_columns(const char *items[], int count, const char *pref
 /* --- MOTD --- */
 
 void utility_util_motd(void) {
-    printf("  \033[90m[#####]\033[0m  \033[1;37mrunepkg\033[0m\n");
+    printf("  \033[90m[#####]\033[0m  \033[1;37mutility\033[0m\n");
     printf("  \033[90m[#\033[1;36m\\ /\033[90m#]\033[0m  \033[37mversion 1.0.4\033[0m\n");
     printf("  \033[90m[# \033[1;36mV \033[90m#]\033[0m\n");
     printf("  \033[90m[#####]\033[0m  \033[37mGPL-V3\033[0m\n\n");
 }
 
-int utility_util_get_package_suggestions(const char *search_name, const char *db_dir, char suggestions[][PATH_MAX], int max_suggestions) {
-    DIR *dir;
-    int suggestion_count = 0;
-    struct dirent *entry;
-
-    if (!search_name || !db_dir || !suggestions || max_suggestions <= 0) {
-        return 0;
-    }
-
-    dir = opendir(db_dir);
-    if (!dir) {
-        return 0;
-    }
-
-    while ((entry = readdir(dir)) != NULL && suggestion_count < max_suggestions) {
-        if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
-            if (strstr(entry->d_name, search_name) != NULL) {
-                utility_secure_strcpy(suggestions[suggestion_count], PATH_MAX, entry->d_name);
-                suggestion_count++;
-            }
-        }
-    }
-    closedir(dir);
-    return suggestion_count;
-}
 
 const char* utility_util_find_version_separator(const char *s) {
     const char *p;
@@ -1890,10 +1730,10 @@ const char* utility_util_find_version_separator(const char *s) {
     for (p = s; *p; p++) {
         if (*p == '-' && (isdigit((unsigned char)p[1]) || p[1] == ':')) {
             const char *v = p + 1;
-            bool has_ver_char = false;
+            int has_ver_char = 0;
             while (*v && *v != '-') {
                 if (*v == '.' || *v == ':' || *v == '~' || *v == '+') {
-                    has_ver_char = true;
+                    has_ver_char = 1;
                     break;
                 }
                 v++;
@@ -1906,29 +1746,6 @@ const char* utility_util_find_version_separator(const char *s) {
     return NULL;
 }
 
-const char *utility_util_resolve_build_target(const char *arg, const char *build_dir) {
-    static char resolved_path[PATH_MAX];
-    struct stat st;
-
-    if (!arg) return NULL;
-
-    /* 1. Direct path check (handles '.', './', '/absolute/path', '../') */
-    if (stat(arg, &st) == 0 && S_ISDIR(st.st_mode)) {
-        if (realpath(arg, resolved_path) != NULL) {
-            return resolved_path;
-        }
-    }
-
-    /* 2. Fallback: Lookup package directory inside configured build_dir */
-    if (build_dir) {
-        snprintf(resolved_path, sizeof(resolved_path), "%s/%s", build_dir, arg);
-        if (stat(resolved_path, &st) == 0 && S_ISDIR(st.st_mode)) {
-            return resolved_path;
-        }
-    }
-
-    return NULL; /* Not found */
-}
 
 /* --- FSM Transaction Logging Implementation --- */
 
@@ -2070,6 +1887,60 @@ int utility_util_canonicalize_usrmerge_path(const char *in_path, char *out_buf, 
     }
 
     return 0;
+}
+
+int utility_util_get_package_suggestions(const char *search_name, const char *db_dir, char suggestions[][PATH_MAX], int max_suggestions) {
+    DIR *dir;
+    int suggestion_count = 0;
+    struct dirent *entry;
+
+    if (!search_name || !db_dir || !suggestions || max_suggestions <= 0) {
+        return 0;
+    }
+
+    dir = opendir(db_dir);
+    if (!dir) {
+        return 0;
+    }
+
+    while ((entry = readdir(dir)) != NULL && suggestion_count < max_suggestions) {
+        if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+            char full_path[PATH_MAX];
+            snprintf(full_path, sizeof(full_path), "%s/%s", db_dir, entry->d_name);
+            if (utility_util_is_directory(full_path)) {
+                if (strstr(entry->d_name, search_name) != NULL) {
+                    utility_defensive_secure_strcpy(suggestions[suggestion_count], PATH_MAX, entry->d_name);
+                    suggestion_count++;
+                }
+            }
+        }
+    }
+    closedir(dir);
+    return suggestion_count;
+}
+
+const char *utility_util_resolve_build_target(const char *arg, const char *build_dir) {
+    static char resolved_path[PATH_MAX];
+    struct stat st;
+
+    if (!arg) return NULL;
+
+    /* 1. Direct path check (handles '.', './', '/absolute/path', '../') */
+    if (stat(arg, &st) == 0 && S_ISDIR(st.st_mode)) {
+        if (realpath(arg, resolved_path) != NULL) {
+            return resolved_path;
+        }
+    }
+
+    /* 2. Fallback: Lookup package directory inside configured build_dir */
+    if (build_dir) {
+        snprintf(resolved_path, sizeof(resolved_path), "%s/%s", build_dir, arg);
+        if (stat(resolved_path, &st) == 0 && S_ISDIR(st.st_mode)) {
+            return resolved_path;
+        }
+    }
+
+    return NULL;
 }
 
 

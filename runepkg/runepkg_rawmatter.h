@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_RAWMATTER_H
-#define RUNEPKG_RAWMATTER_H
+#ifndef UTILITY_RAWMATTER_H
+#define UTILITY_RAWMATTER_H
 
 #include "utility_rawmatter.h"
 
-#define runepkg_rawmatter_purge utility_rawmatter_purge
-#define runepkg_rawmatter_plunger utility_rawmatter_plunger
-#define runepkg_rawmatter_validate_deb_meta utility_rawmatter_validate_deb_meta
-#define runepkg_rawmatter_validate_payload utility_rawmatter_validate_payload
-#define runepkg_rawmatter_assert_boundary utility_rawmatter_assert_boundary
-#define runepkg_rawmatter_shield_check utility_rawmatter_shield_check
-#define runepkg_rawmatter_probe_environment utility_rawmatter_probe_environment
+#define utility_rawmatter_purge utility_rawmatter_purge
+#define utility_rawmatter_plunger utility_rawmatter_plunger
+#define utility_rawmatter_validate_deb_meta utility_rawmatter_validate_deb_meta
+#define utility_rawmatter_validate_payload utility_rawmatter_validate_payload
+#define utility_rawmatter_assert_boundary utility_rawmatter_assert_boundary
+#define utility_rawmatter_shield_check utility_rawmatter_shield_check
+#define utility_rawmatter_probe_environment utility_rawmatter_probe_environment
 
-#endif /* RUNEPKG_RAWMATTER_H */
+#endif /* UTILITY_RAWMATTER_H */

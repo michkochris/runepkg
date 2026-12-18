@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_digest.c
+- Filename:    utility_digest.c
 - Author:      <michkochris@gmail.com>
 - Date:        2026-11-28
 - Description: Clean-room ISO C89 MD5 (RFC 1321) and SHA-256 (FIPS 180-4) implementation with zero external crypto deps
@@ -18,8 +18,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "runepkg_digest.h"
-#include "runepkg_rawmatter.h"
+#include "utility_digestion.h"
+#include "utility_rawmatter.h"
 
 /* ============================================================================
  * MD5 (RFC 1321) — Pure ISO C89
@@ -100,7 +100,7 @@ static void md5_transform(uint32_t state[4], const unsigned char block[64]) {
     state[3] += d;
 }
 
-void runepkg_md5_init(runepkg_md5_ctx_t *ctx) {
+void utility_md5_init(utility_md5_ctx_t *ctx) {
     if (!ctx) {
         return;
     }
@@ -112,7 +112,7 @@ void runepkg_md5_init(runepkg_md5_ctx_t *ctx) {
     memset(ctx->buf, 0, sizeof(ctx->buf));
 }
 
-void runepkg_md5_update(runepkg_md5_ctx_t *ctx, const unsigned char *data, size_t len) {
+void utility_md5_update(utility_md5_ctx_t *ctx, const unsigned char *data, size_t len) {
     size_t idx;
     size_t pos = 0;
 
@@ -141,7 +141,7 @@ void runepkg_md5_update(runepkg_md5_ctx_t *ctx, const unsigned char *data, size_
     }
 }
 
-void runepkg_md5_final(runepkg_md5_ctx_t *ctx, unsigned char out_digest[16]) {
+void utility_md5_final(utility_md5_ctx_t *ctx, unsigned char out_digest[16]) {
     unsigned char pad[64];
     unsigned char bits[8];
     uint64_t total_bits;
@@ -163,8 +163,8 @@ void runepkg_md5_final(runepkg_md5_ctx_t *ctx, unsigned char out_digest[16]) {
     idx = (size_t)((ctx->bit_count >> 3) & 63U);
     pad_len = (idx < 56) ? (56 - idx) : (120 - idx);
 
-    runepkg_md5_update(ctx, pad, pad_len);
-    runepkg_md5_update(ctx, bits, 8);
+    utility_md5_update(ctx, pad, pad_len);
+    utility_md5_update(ctx, bits, 8);
 
     for (i = 0; i < 4; i++) {
         out_digest[i * 4]     = (unsigned char)(ctx->state[i] & 0xFFU);
@@ -253,7 +253,7 @@ static void sha256_transform(uint32_t state[8], const unsigned char block[64]) {
     state[7] += h;
 }
 
-void runepkg_sha256_init(runepkg_sha256_ctx_t *ctx) {
+void utility_sha256_init(utility_sha256_ctx_t *ctx) {
     if (!ctx) {
         return;
     }
@@ -269,7 +269,7 @@ void runepkg_sha256_init(runepkg_sha256_ctx_t *ctx) {
     memset(ctx->buf, 0, sizeof(ctx->buf));
 }
 
-void runepkg_sha256_update(runepkg_sha256_ctx_t *ctx, const unsigned char *data, size_t len) {
+void utility_sha256_update(utility_sha256_ctx_t *ctx, const unsigned char *data, size_t len) {
     size_t idx;
     size_t pos = 0;
 
@@ -298,7 +298,7 @@ void runepkg_sha256_update(runepkg_sha256_ctx_t *ctx, const unsigned char *data,
     }
 }
 
-void runepkg_sha256_final(runepkg_sha256_ctx_t *ctx, unsigned char out_digest[32]) {
+void utility_sha256_final(utility_sha256_ctx_t *ctx, unsigned char out_digest[32]) {
     unsigned char pad[64];
     unsigned char bits[8];
     uint64_t total_bits;
@@ -320,8 +320,8 @@ void runepkg_sha256_final(runepkg_sha256_ctx_t *ctx, unsigned char out_digest[32
     idx = (size_t)((ctx->bit_count >> 3) & 63U);
     pad_len = (idx < 56) ? (56 - idx) : (120 - idx);
 
-    runepkg_sha256_update(ctx, pad, pad_len);
-    runepkg_sha256_update(ctx, bits, 8);
+    utility_sha256_update(ctx, pad, pad_len);
+    utility_sha256_update(ctx, bits, 8);
 
     for (i = 0; i < 8; i++) {
         out_digest[i * 4]     = (unsigned char)((ctx->state[i] >> 24) & 0xFFU);
@@ -335,7 +335,7 @@ void runepkg_sha256_final(runepkg_sha256_ctx_t *ctx, unsigned char out_digest[32
  * Hex Formatting & File Verification Helpers
  * ========================================================================== */
 
-void runepkg_digest_to_hex(const unsigned char *digest, size_t digest_len, char *out_hex) {
+void utility_digest_to_hex(const unsigned char *digest, size_t digest_len, char *out_hex) {
     static const char hex_chars[] = "0123456789abcdef";
     size_t i;
     if (!digest || !out_hex) {
@@ -348,18 +348,18 @@ void runepkg_digest_to_hex(const unsigned char *digest, size_t digest_len, char 
     out_hex[digest_len * 2] = '\0';
 }
 
-runepkg_matter_status_t runepkg_digest_file_md5(const char *path, char out_hex[33]) {
+utility_matter_status_t utility_digest_file_md5(const char *path, char out_hex[33]) {
     int fd;
     int close_fd = 1;
-    runepkg_stream_t in_s;
-    runepkg_raw_fd_ctx_t in_ctx;
-    runepkg_md5_ctx_t mctx;
-    unsigned char chunk[RUNEPKG_RAW_CHUNK_SIZE];
+    utility_stream_t in_s;
+    utility_raw_fd_ctx_t in_ctx;
+    utility_md5_ctx_t mctx;
+    unsigned char chunk[UTILITY_RAW_CHUNK_SIZE];
     unsigned char digest[16];
-    runepkg_matter_status_t st;
+    utility_matter_status_t st;
 
     if (!path || !out_hex) {
-        return RUNEPKG_MATTER_ERR_INVAL;
+        return UTILITY_MATTER_ERR_INVAL;
     }
 
     if (strcmp(path, "-") == 0) {
@@ -368,44 +368,44 @@ runepkg_matter_status_t runepkg_digest_file_md5(const char *path, char out_hex[3
     } else {
         fd = open(path, O_RDONLY);
         if (fd < 0) {
-            return runepkg_matter_errno_to_status(errno);
+            return utility_matter_errno_to_status(errno);
         }
     }
 
-    runepkg_rawmatter_init_fd_stream(&in_s, &in_ctx, fd, close_fd, 0);
-    runepkg_md5_init(&mctx);
+    utility_rawmatter_init_fd_stream(&in_s, &in_ctx, fd, close_fd, 0);
+    utility_md5_init(&mctx);
 
     for (;;) {
         size_t got = 0;
-        st = runepkg_rawmatter_read(&in_s, chunk, sizeof(chunk), &got);
-        if (st != RUNEPKG_MATTER_OK) {
-            runepkg_rawmatter_close(&in_s);
+        st = utility_rawmatter_read(&in_s, chunk, sizeof(chunk), &got);
+        if (st != UTILITY_MATTER_OK) {
+            utility_rawmatter_close(&in_s);
             return st;
         }
         if (got == 0) {
             break;
         }
-        runepkg_md5_update(&mctx, chunk, got);
+        utility_md5_update(&mctx, chunk, got);
     }
 
-    runepkg_rawmatter_close(&in_s);
-    runepkg_md5_final(&mctx, digest);
-    runepkg_digest_to_hex(digest, 16, out_hex);
-    return RUNEPKG_MATTER_OK;
+    utility_rawmatter_close(&in_s);
+    utility_md5_final(&mctx, digest);
+    utility_digest_to_hex(digest, 16, out_hex);
+    return UTILITY_MATTER_OK;
 }
 
-runepkg_matter_status_t runepkg_digest_file_sha256(const char *path, char out_hex[65]) {
+utility_matter_status_t utility_digest_file_sha256(const char *path, char out_hex[65]) {
     int fd;
     int close_fd = 1;
-    runepkg_stream_t in_s;
-    runepkg_raw_fd_ctx_t in_ctx;
-    runepkg_sha256_ctx_t sctx;
-    unsigned char chunk[RUNEPKG_RAW_CHUNK_SIZE];
+    utility_stream_t in_s;
+    utility_raw_fd_ctx_t in_ctx;
+    utility_sha256_ctx_t sctx;
+    unsigned char chunk[UTILITY_RAW_CHUNK_SIZE];
     unsigned char digest[32];
-    runepkg_matter_status_t st;
+    utility_matter_status_t st;
 
     if (!path || !out_hex) {
-        return RUNEPKG_MATTER_ERR_INVAL;
+        return UTILITY_MATTER_ERR_INVAL;
     }
 
     if (strcmp(path, "-") == 0) {
@@ -414,33 +414,33 @@ runepkg_matter_status_t runepkg_digest_file_sha256(const char *path, char out_he
     } else {
         fd = open(path, O_RDONLY);
         if (fd < 0) {
-            return runepkg_matter_errno_to_status(errno);
+            return utility_matter_errno_to_status(errno);
         }
     }
 
-    runepkg_rawmatter_init_fd_stream(&in_s, &in_ctx, fd, close_fd, 0);
-    runepkg_sha256_init(&sctx);
+    utility_rawmatter_init_fd_stream(&in_s, &in_ctx, fd, close_fd, 0);
+    utility_sha256_init(&sctx);
 
     for (;;) {
         size_t got = 0;
-        st = runepkg_rawmatter_read(&in_s, chunk, sizeof(chunk), &got);
-        if (st != RUNEPKG_MATTER_OK) {
-            runepkg_rawmatter_close(&in_s);
+        st = utility_rawmatter_read(&in_s, chunk, sizeof(chunk), &got);
+        if (st != UTILITY_MATTER_OK) {
+            utility_rawmatter_close(&in_s);
             return st;
         }
         if (got == 0) {
             break;
         }
-        runepkg_sha256_update(&sctx, chunk, got);
+        utility_sha256_update(&sctx, chunk, got);
     }
 
-    runepkg_rawmatter_close(&in_s);
-    runepkg_sha256_final(&sctx, digest);
-    runepkg_digest_to_hex(digest, 32, out_hex);
-    return RUNEPKG_MATTER_OK;
+    utility_rawmatter_close(&in_s);
+    utility_sha256_final(&sctx, digest);
+    utility_digest_to_hex(digest, 32, out_hex);
+    return UTILITY_MATTER_OK;
 }
 
-runepkg_matter_status_t runepkg_digest_verify_manifest(
+utility_matter_status_t utility_digest_verify_manifest(
     const char *manifest_path,
     const char *base_dir,
     int         is_sha256,
@@ -454,12 +454,12 @@ runepkg_matter_status_t runepkg_digest_verify_manifest(
     int failed = 0;
 
     if (!manifest_path) {
-        return RUNEPKG_MATTER_ERR_INVAL;
+        return UTILITY_MATTER_ERR_INVAL;
     }
 
     fp = fopen(manifest_path, "r");
     if (!fp) {
-        return runepkg_matter_errno_to_status(errno);
+        return utility_matter_errno_to_status(errno);
     }
 
     while (fgets(line, (int)sizeof(line), fp) != NULL) {
@@ -469,7 +469,7 @@ runepkg_matter_status_t runepkg_digest_verify_manifest(
         char actual_hex[65];
         char expected_hex[65];
         size_t i;
-        runepkg_matter_status_t st;
+        utility_matter_status_t st;
 
         while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
             line[--len] = '\0';
@@ -510,12 +510,12 @@ runepkg_matter_status_t runepkg_digest_verify_manifest(
 
         checked++;
         if (is_sha256) {
-            st = runepkg_digest_file_sha256(full_path, actual_hex);
+            st = utility_digest_file_sha256(full_path, actual_hex);
         } else {
-            st = runepkg_digest_file_md5(full_path, actual_hex);
+            st = utility_digest_file_md5(full_path, actual_hex);
         }
 
-        if (st != RUNEPKG_MATTER_OK || strcmp(actual_hex, expected_hex) != 0) {
+        if (st != UTILITY_MATTER_OK || strcmp(actual_hex, expected_hex) != 0) {
             failed++;
         }
     }
@@ -527,5 +527,5 @@ runepkg_matter_status_t runepkg_digest_verify_manifest(
     if (out_failed) {
         *out_failed = failed;
     }
-    return (failed == 0) ? RUNEPKG_MATTER_OK : RUNEPKG_MATTER_ERR_CORRUPT;
+    return (failed == 0) ? UTILITY_MATTER_OK : UTILITY_MATTER_ERR_CORRUPT;
 }

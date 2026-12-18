@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_crypto.h
+- Filename:    utility_crypto.h
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-04
 - Description: Cryptographic verification function declarations and payload security interfaces
@@ -11,11 +11,11 @@
 -
  ******************************************************************************/
 
-#ifndef RUNEPKG_CRYPTO_H
-#define RUNEPKG_CRYPTO_H
+#ifndef UTILITY_CRYPTO_H
+#define UTILITY_CRYPTO_H
 
-#ifndef RUNEPKG_PORTABLE_H
-#include "runepkg_portable.h"
+#ifndef UTILITY_PORTABLE_H
+#include "utility_portable.h"
 #endif
 
 #ifdef __cplusplus
@@ -28,16 +28,16 @@ extern "C" {
  * @param signature_path Path to the detached signature file.
  * @return 0 if verification is successful, non-zero otherwise.
  */
-int runepkg_crypto_verify_file(const char *file_path, const char *signature_path);
+int utility_crypto_verify_file(const char *file_path, const char *signature_path);
 
 /**
  * @brief Checks if cryptographic verification is enabled in configuration.
- * @return true if enabled, false otherwise.
+ * @return 1 if enabled, 0 otherwise.
  */
-bool runepkg_crypto_is_enabled(void);
+int utility_crypto_is_enabled(void);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* RUNEPKG_CRYPTO_H */
+#endif /* UTILITY_CRYPTO_H */

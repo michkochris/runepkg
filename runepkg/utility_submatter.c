@@ -477,7 +477,7 @@ static utility_matter_status_t sub_extract_cb(
         utility_chmod_opts_t chm_o;
         utility_touch_opts_t tch_o;
 
-        n = snprintf(stage_path, sizeof(stage_path), "%s.runepkg.tmp.%ld", norm_dst, (long)getpid());
+        n = snprintf(stage_path, sizeof(stage_path), "%s.utility.tmp.%ld", norm_dst, (long)getpid());
         if (n < 0 || (size_t)n >= sizeof(stage_path)) {
             return UTILITY_MATTER_ERR_OVERFLOW;
         }

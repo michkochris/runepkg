@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_DARKMATTER_H
-#define RUNEPKG_DARKMATTER_H
+#ifndef UTILITY_DARKMATTER_H
+#define UTILITY_DARKMATTER_H
 
 #include "utility_darkmatter.h"
 
-#define runepkg_darkmatter_purge utility_darkmatter_purge
-#define runepkg_darkmatter_plunger utility_darkmatter_plunger
-#define runepkg_darkmatter_validate_deb_meta utility_darkmatter_validate_deb_meta
-#define runepkg_darkmatter_validate_payload utility_darkmatter_validate_payload
-#define runepkg_darkmatter_assert_boundary utility_darkmatter_assert_boundary
-#define runepkg_darkmatter_shield_check utility_darkmatter_shield_check
-#define runepkg_darkmatter_probe_environment utility_darkmatter_probe_environment
+#define utility_darkmatter_purge utility_darkmatter_purge
+#define utility_darkmatter_plunger utility_darkmatter_plunger
+#define utility_darkmatter_validate_deb_meta utility_darkmatter_validate_deb_meta
+#define utility_darkmatter_validate_payload utility_darkmatter_validate_payload
+#define utility_darkmatter_assert_boundary utility_darkmatter_assert_boundary
+#define utility_darkmatter_shield_check utility_darkmatter_shield_check
+#define utility_darkmatter_probe_environment utility_darkmatter_probe_environment
 
-#endif /* RUNEPKG_DARKMATTER_H */
+#endif /* UTILITY_DARKMATTER_H */

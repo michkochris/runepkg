@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_SPINMATTER_H
-#define RUNEPKG_SPINMATTER_H
+#ifndef UTILITY_SPINMATTER_H
+#define UTILITY_SPINMATTER_H
 
 #include "utility_spinmatter.h"
 
-#define runepkg_spinmatter_purge utility_spinmatter_purge
-#define runepkg_spinmatter_plunger utility_spinmatter_plunger
-#define runepkg_spinmatter_validate_deb_meta utility_spinmatter_validate_deb_meta
-#define runepkg_spinmatter_validate_payload utility_spinmatter_validate_payload
-#define runepkg_spinmatter_assert_boundary utility_spinmatter_assert_boundary
-#define runepkg_spinmatter_shield_check utility_spinmatter_shield_check
-#define runepkg_spinmatter_probe_environment utility_spinmatter_probe_environment
+#define utility_spinmatter_purge utility_spinmatter_purge
+#define utility_spinmatter_plunger utility_spinmatter_plunger
+#define utility_spinmatter_validate_deb_meta utility_spinmatter_validate_deb_meta
+#define utility_spinmatter_validate_payload utility_spinmatter_validate_payload
+#define utility_spinmatter_assert_boundary utility_spinmatter_assert_boundary
+#define utility_spinmatter_shield_check utility_spinmatter_shield_check
+#define utility_spinmatter_probe_environment utility_spinmatter_probe_environment
 
-#endif /* RUNEPKG_SPINMATTER_H */
+#endif /* UTILITY_SPINMATTER_H */

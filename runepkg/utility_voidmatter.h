@@ -28,7 +28,6 @@ typedef struct {
     void                     *journal_ctx;
 } utility_rm_opts_t;
 
-typedef utility_rm_opts_t runepkg_rm_opts_t;
 
 utility_matter_status_t utility_voidmatter_remove(
     const utility_rm_opts_t *opts,

@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_config.c
+- Filename:    utility_config.c
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-04
 - Description: Global configuration parser, environment variable resolver, and runtime path setup engine
@@ -11,7 +11,7 @@
 -
  ******************************************************************************/
 
-#include "runepkg_portable.h"
+#include "utility_portable.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,9 +25,9 @@
 #include <time.h>
 
 #include "runepkg_util.h"
-#include "runepkg_config.h"
-#include "runepkg_psychic.h"
-#include "runepkg_antimatter.h"
+#include "omni_config.h"
+#include "utility_psychic.h"
+#include "utility_antimatter.h"
 
 /* Define PATH_MAX if not defined */
 #ifndef PATH_MAX
@@ -35,66 +35,66 @@
 #endif
 
 /* --- Global Path & Flag Variables Definitions --- */
-char *g_runepkg_base_dir = NULL;
+char *g_utility_base_dir = NULL;
 char *g_control_dir = NULL;
-char *g_runepkg_db_dir = NULL;
+char *g_utility_db_dir = NULL;
 char *g_install_dir_internal = NULL;
 char *g_system_install_root = NULL;
 char *g_pkglist_txt_path = NULL;
 char *g_pkglist_bin_path = NULL;
-char *g_runepkg_lists_dir = NULL;
+char *g_utility_lists_dir = NULL;
 char *g_download_dir = NULL;
 char *g_build_dir = NULL;
 
-bool g_verbose_mode = false;
-bool g_force_mode = false;
-bool g_completion_mode = false;
-bool g_did_install = false;
-bool g_debug_mode = false;
-bool g_auto_confirm_deps = false;
-bool g_auto_confirm_siblings = false;
-bool g_asked_siblings = false;
+int g_verbose_mode = 0;
+int g_force_mode = 0;
+int g_completion_mode = 0;
+int g_did_install = 0;
+int g_debug_mode = 0;
+int g_auto_confirm_deps = 0;
+int g_auto_confirm_siblings = 0;
+int g_asked_siblings = 0;
 char *g_debs_dir = NULL;
 char *g_target_sysroot = NULL;
 char *g_target_install_dir = NULL; /* Legacy alias pointing to g_target_sysroot */
 char *g_target_arch = NULL;
 char *g_log_dir = NULL;
 char *g_dpkg_host = NULL;
-bool g_md5_checks = true;
-bool g_verify_signatures = false;
+int g_md5_checks = 1;
+int g_verify_signatures = 0;
 
 RuneSource **g_sources = NULL;
 int g_sources_count = 0;
 
-bool g_cleanup_extract_dirs = true;
-bool g_batch_mode = false;
-bool g_bootstrap_mode = false;
-struct runepkg_hash_table *g_batch_planned_packages = NULL;
+int g_cleanup_extract_dirs = 1;
+int g_batch_mode = 0;
+int g_bootstrap_mode = 0;
+struct utility_hash_table *g_batch_planned_packages = NULL;
 
 ActiveState g_active_state = {NULL, NULL, NULL, NULL, 0};
 TargetProfile *g_active_profile = NULL;
 static char *s_cli_pinned_profile = NULL;
 
 /* --- Internal Function Declarations --- */
-void runepkg_config_cleanup(void);
-void runepkg_config_load_sources(const char *filepath);
-char *runepkg_config_get_registry_path(const char *preferred_config);
-char *runepkg_config_find_in_registry(void);
-void runepkg_config_register_directory(const char *config_path);
+void utility_config_cleanup(void);
+void utility_config_load_sources(const char *filepath);
+char *utility_config_get_registry_path(const char *preferred_config);
+char *utility_config_find_in_registry(void);
+void utility_config_register_directory(const char *config_path);
 
 static void sync_db_derived_paths(void) {
-    if (!g_runepkg_db_dir || g_runepkg_db_dir[0] == '\0') return;
-    runepkg_util_free_and_null(&g_pkglist_txt_path);
-    runepkg_util_free_and_null(&g_pkglist_bin_path);
-    runepkg_util_free_and_null(&g_runepkg_lists_dir);
-    g_pkglist_txt_path = runepkg_util_concat_path(g_runepkg_db_dir, "runepkg_autocomplete.txt");
-    g_pkglist_bin_path = runepkg_util_concat_path(g_runepkg_db_dir, "runepkg_autocomplete.bin");
-    g_runepkg_lists_dir = runepkg_util_concat_path(g_runepkg_db_dir, "lists");
-    if (g_runepkg_db_dir && g_runepkg_db_dir[0] != '\0') {
-        runepkg_util_create_dir_recursive(g_runepkg_db_dir, 0755);
+    if (!g_utility_db_dir || g_utility_db_dir[0] == '\0') return;
+    utility_util_free_and_null(&g_pkglist_txt_path);
+    utility_util_free_and_null(&g_pkglist_bin_path);
+    utility_util_free_and_null(&g_utility_lists_dir);
+    g_pkglist_txt_path = utility_util_concat_path(g_utility_db_dir, "utility_autocomplete.txt");
+    g_pkglist_bin_path = utility_util_concat_path(g_utility_db_dir, "utility_autocomplete.bin");
+    g_utility_lists_dir = utility_util_concat_path(g_utility_db_dir, "lists");
+    if (g_utility_db_dir && g_utility_db_dir[0] != '\0') {
+        utility_util_create_dir_recursive(g_utility_db_dir, 0755);
     }
-    if (g_runepkg_lists_dir && g_runepkg_lists_dir[0] != '\0') {
-        runepkg_util_create_dir_recursive(g_runepkg_lists_dir, 0755);
+    if (g_utility_lists_dir && g_utility_lists_dir[0] != '\0') {
+        utility_util_create_dir_recursive(g_utility_lists_dir, 0755);
     }
 }
 
@@ -105,7 +105,7 @@ static void normalize_and_get_db_dir(const char *root, char *buf, size_t buflen)
     size_t len;
 
     if (!root || root[0] == '\0' || strcmp(root, "/") == 0) {
-        snprintf(buf, buflen, "/srv/lib/runepkg_dir/runepkg_db");
+        snprintf(buf, buflen, "/srv/lib/utility_dir/utility_db");
         return;
     }
     snprintf(temp, sizeof(temp), "%s", root);
@@ -114,14 +114,14 @@ static void normalize_and_get_db_dir(const char *root, char *buf, size_t buflen)
         temp[len - 1] = '\0';
         len--;
     }
-    if (strstr(temp, "srv/lib/runepkg_dir/runepkg_db") != NULL) {
+    if (strstr(temp, "srv/lib/utility_dir/utility_db") != NULL) {
         snprintf(buf, buflen, "%s", temp);
     } else {
-        snprintf(buf, buflen, "%s/srv/lib/runepkg_dir/runepkg_db", temp);
+        snprintf(buf, buflen, "%s/srv/lib/utility_dir/utility_db", temp);
     }
 }
 
-const char *runepkg_config_get_effective_db_dir(void) {
+const char *utility_config_get_effective_db_dir(void) {
     static char s_db_buf[PATH_MAX];
     const char *target_root = NULL;
 
@@ -135,46 +135,46 @@ const char *runepkg_config_get_effective_db_dir(void) {
 
     if (target_root && strcmp(target_root, "/") != 0) {
         normalize_and_get_db_dir(target_root, s_db_buf, sizeof(s_db_buf));
-        runepkg_util_create_dir_recursive(s_db_buf, 0755);
-        if (!g_runepkg_db_dir || strcmp(g_runepkg_db_dir, s_db_buf) != 0) {
-            if (g_runepkg_db_dir) {
-                free(g_runepkg_db_dir);
+        utility_util_create_dir_recursive(s_db_buf, 0755);
+        if (!g_utility_db_dir || strcmp(g_utility_db_dir, s_db_buf) != 0) {
+            if (g_utility_db_dir) {
+                free(g_utility_db_dir);
             }
-            g_runepkg_db_dir = strdup(s_db_buf);
+            g_utility_db_dir = strdup(s_db_buf);
         }
         sync_db_derived_paths();
-        return g_runepkg_db_dir;
+        return g_utility_db_dir;
     }
 
-    if (g_runepkg_db_dir && g_runepkg_db_dir[0] != '\0') {
-        runepkg_util_create_dir_recursive(g_runepkg_db_dir, 0755);
+    if (g_utility_db_dir && g_utility_db_dir[0] != '\0') {
+        utility_util_create_dir_recursive(g_utility_db_dir, 0755);
         sync_db_derived_paths();
-        return g_runepkg_db_dir;
+        return g_utility_db_dir;
     }
 
     normalize_and_get_db_dir(NULL, s_db_buf, sizeof(s_db_buf));
-    runepkg_util_create_dir_recursive(s_db_buf, 0755);
-    if (!g_runepkg_db_dir || strcmp(g_runepkg_db_dir, s_db_buf) != 0) {
-        if (g_runepkg_db_dir) free(g_runepkg_db_dir);
-        g_runepkg_db_dir = strdup(s_db_buf);
+    utility_util_create_dir_recursive(s_db_buf, 0755);
+    if (!g_utility_db_dir || strcmp(g_utility_db_dir, s_db_buf) != 0) {
+        if (g_utility_db_dir) free(g_utility_db_dir);
+        g_utility_db_dir = strdup(s_db_buf);
     }
     sync_db_derived_paths();
-    return g_runepkg_db_dir;
+    return g_utility_db_dir;
 }
 
-int runepkg_config_get_profile_paths(const char *profile_name, char *out_sysroot, size_t sysroot_sz, char *out_db_dir, size_t db_sz) {
+int utility_config_get_profile_paths(const char *profile_name, char *out_sysroot, size_t sysroot_sz, char *out_db_dir, size_t db_sz) {
     if (!profile_name || profile_name[0] == '\0') return -1;
 
     if (out_sysroot && sysroot_sz > 0) {
         snprintf(out_sysroot, sysroot_sz, "/mnt/runepkg/%s", profile_name);
     }
     if (out_db_dir && db_sz > 0) {
-        snprintf(out_db_dir, db_sz, "/mnt/runepkg/%s/srv/lib/runepkg_dir/runepkg_db", profile_name);
+        snprintf(out_db_dir, db_sz, "/mnt/runepkg/%s/srv/lib/utility_dir/utility_db", profile_name);
     }
     return 0;
 }
 
-int runepkg_config_provision_target_sysroot_config(const char *sysroot_path, const TargetProfile *profile) {
+int utility_config_provision_target_sysroot_config(const char *sysroot_path, const TargetProfile *profile) {
     char etc_dir[PATH_MAX];
     char config_file[PATH_MAX];
     char registry_file[PATH_MAX];
@@ -184,21 +184,21 @@ int runepkg_config_provision_target_sysroot_config(const char *sysroot_path, con
     if (!sysroot_path || sysroot_path[0] == '\0') return -1;
 
     snprintf(etc_dir, sizeof(etc_dir), "%.*s/etc/runepkg", (int)(sizeof(etc_dir) - 64), sysroot_path);
-    runepkg_util_create_dir_recursive(etc_dir, 0755);
+    utility_util_create_dir_recursive(etc_dir, 0755);
 
     /* Provision <sysroot>/etc/runepkg/runepkgconfig */
     snprintf(config_file, sizeof(config_file), "%.*s/runepkgconfig", (int)(sizeof(config_file) - 32), etc_dir);
-    if (!runepkg_util_file_exists(config_file)) {
+    if (!utility_util_file_exists(config_file)) {
         f = fopen(config_file, "w");
         if (f) {
             fprintf(f, "# Target Sysroot Self-Contained runepkg Configuration\n");
-            fprintf(f, "runepkg_dir=/srv/lib/runepkg_dir\n");
-            fprintf(f, "control_dir=/srv/lib/runepkg_dir/control_dir\n");
+            fprintf(f, "utility_dir=/srv/lib/utility_dir\n");
+            fprintf(f, "control_dir=/srv/lib/utility_dir/control_dir\n");
             fprintf(f, "install_dir=/\n");
-            fprintf(f, "runepkg_db=/srv/lib/runepkg_dir/runepkg_db\n");
-            fprintf(f, "download_dir=/srv/lib/runepkg_dir/download_dir\n");
-            fprintf(f, "build_dir=/srv/lib/runepkg_dir/build_dir\n");
-            fprintf(f, "target_deb=/srv/lib/runepkg_dir/target_deb\n");
+            fprintf(f, "utility_db=/srv/lib/utility_dir/utility_db\n");
+            fprintf(f, "download_dir=/srv/lib/utility_dir/download_dir\n");
+            fprintf(f, "build_dir=/srv/lib/utility_dir/build_dir\n");
+            fprintf(f, "target_deb=/srv/lib/utility_dir/target_deb\n");
             fprintf(f, "cleanup=yes\n");
             fprintf(f, "md5_checks=yes\n");
             fclose(f);
@@ -207,7 +207,7 @@ int runepkg_config_provision_target_sysroot_config(const char *sysroot_path, con
 
     /* Provision <sysroot>/etc/runepkg/config_registry.txt */
     snprintf(registry_file, sizeof(registry_file), "%.*s/config_registry.txt", (int)(sizeof(registry_file) - 32), etc_dir);
-    if (!runepkg_util_file_exists(registry_file)) {
+    if (!utility_util_file_exists(registry_file)) {
         f = fopen(registry_file, "w");
         if (f) {
             fprintf(f, "%s = %s\n", sysroot_path, "/etc/runepkg/runepkgconfig");
@@ -229,65 +229,65 @@ int runepkg_config_provision_target_sysroot_config(const char *sysroot_path, con
     return 0;
 }
 
-int runepkg_config_activate_profile(const char *profile_name) {
+int utility_config_activate_profile(const char *profile_name) {
     TargetProfile *profile;
     char sysroot_buf[PATH_MAX];
     char db_buf[PATH_MAX];
 
     if (!profile_name || profile_name[0] == '\0') return -1;
 
-    profile = runepkg_config_load_profile(profile_name);
+    profile = utility_config_load_profile(profile_name);
     if (!profile) return -1;
 
     if (s_cli_pinned_profile != profile_name) {
-        runepkg_util_free_and_null(&s_cli_pinned_profile);
+        utility_util_free_and_null(&s_cli_pinned_profile);
         s_cli_pinned_profile = strdup(profile->name ? profile->name : profile_name);
     }
 
     if (g_active_profile) {
-        runepkg_config_free_profile(g_active_profile);
+        utility_config_free_profile(g_active_profile);
     }
     g_active_profile = profile;
 
     if (profile->deb_host_arch && profile->deb_host_arch[0] != '\0') {
-        runepkg_util_free_and_null(&g_target_arch);
+        utility_util_free_and_null(&g_target_arch);
         g_target_arch = strdup(profile->deb_host_arch);
     }
 
-    runepkg_config_get_profile_paths(profile->name, sysroot_buf, sizeof(sysroot_buf), db_buf, sizeof(db_buf));
+    utility_config_get_profile_paths(profile->name, sysroot_buf, sizeof(sysroot_buf), db_buf, sizeof(db_buf));
 
-    runepkg_util_free_and_null(&g_target_sysroot);
+    utility_util_free_and_null(&g_target_sysroot);
     g_target_sysroot = strdup(sysroot_buf);
     g_target_install_dir = g_target_sysroot; /* Sync legacy alias */
 
     if (g_target_sysroot && g_target_sysroot[0] != '\0' && strcmp(g_target_sysroot, "/") != 0) {
         char control_buf[PATH_MAX];
         char download_buf[PATH_MAX];
-        snprintf(control_buf, sizeof(control_buf), "%s/srv/lib/runepkg_dir/control_dir", g_target_sysroot);
-        snprintf(download_buf, sizeof(download_buf), "%s/srv/lib/runepkg_dir/download_dir", g_target_sysroot);
-        runepkg_util_free_and_null(&g_control_dir);
+        snprintf(control_buf, sizeof(control_buf), "%s/srv/lib/utility_dir/control_dir", g_target_sysroot);
+        snprintf(download_buf, sizeof(download_buf), "%s/srv/lib/utility_dir/download_dir", g_target_sysroot);
+        utility_util_free_and_null(&g_control_dir);
         g_control_dir = strdup(control_buf);
-        runepkg_util_free_and_null(&g_download_dir);
+        utility_util_free_and_null(&g_download_dir);
         g_download_dir = strdup(download_buf);
     }
 
-    runepkg_util_free_and_null(&g_runepkg_db_dir);
-    g_runepkg_db_dir = strdup(db_buf);
+    utility_util_free_and_null(&g_utility_db_dir);
+    g_utility_db_dir = strdup(db_buf);
     sync_db_derived_paths();
 
-    runepkg_util_create_dir_recursive(g_target_sysroot, 0755);
-    runepkg_util_create_dir_recursive(g_control_dir, 0755);
-    runepkg_util_create_dir_recursive(g_download_dir, 0755);
-    runepkg_util_create_dir_recursive(g_runepkg_db_dir, 0755);
-    if (g_runepkg_lists_dir) {
-        runepkg_util_create_dir_recursive(g_runepkg_lists_dir, 0755);
+    utility_util_create_dir_recursive(g_target_sysroot, 0755);
+    utility_util_create_dir_recursive(g_control_dir, 0755);
+    utility_util_create_dir_recursive(g_download_dir, 0755);
+    utility_util_create_dir_recursive(g_utility_db_dir, 0755);
+    if (g_utility_lists_dir) {
+        utility_util_create_dir_recursive(g_utility_lists_dir, 0755);
     }
 
-    runepkg_config_provision_target_sysroot_config(g_target_sysroot, g_active_profile);
+    utility_config_provision_target_sysroot_config(g_target_sysroot, g_active_profile);
     return 0;
 }
 
-const char *runepkg_config_resolve_target(const char *cli_target) {
+const char *utility_config_resolve_target(const char *cli_target) {
     if (cli_target && cli_target[0] != '\0') {
         return cli_target;
     }
@@ -301,30 +301,30 @@ const char *runepkg_config_resolve_target(const char *cli_target) {
 }
 
 /* --- External Global Variables --- */
-extern bool g_verbose_mode;
+extern int g_verbose_mode;
 
 /* --- Profile Management --- */
 
-TargetProfile *runepkg_config_load_profile(const char *profile_name) {
+TargetProfile *utility_config_load_profile(const char *profile_name) {
     char *profiles_dir;
     char profile_path[PATH_MAX];
     TargetProfile *profile;
-    RunePkgTargetSpec spec;
+    utility_target_spec_t spec;
 
     if (!profile_name || profile_name[0] == '\0') return NULL;
 
     profile_path[0] = '\0';
-    profiles_dir = runepkg_config_resolve_path(NULL, 2);
+    profiles_dir = utility_config_resolve_path(NULL, 2);
     if (profiles_dir) {
         snprintf(profile_path, sizeof(profile_path), "%s/%s.conf", profiles_dir, profile_name);
         free(profiles_dir);
     }
 
-    if (profile_path[0] == '\0' || !runepkg_util_file_exists(profile_path)) {
+    if (profile_path[0] == '\0' || !utility_util_file_exists(profile_path)) {
         if (access("/etc/runepkg/targets/", R_OK) == 0) {
             snprintf(profile_path, sizeof(profile_path), "/etc/runepkg/targets/%s.conf", profile_name);
         }
-        if (!runepkg_util_file_exists(profile_path)) {
+        if (!utility_util_file_exists(profile_path)) {
             if (access("targets/", R_OK) == 0) {
                 snprintf(profile_path, sizeof(profile_path), "targets/%s.conf", profile_name);
             }
@@ -334,38 +334,38 @@ TargetProfile *runepkg_config_load_profile(const char *profile_name) {
     profile = (TargetProfile *)calloc(1, sizeof(TargetProfile));
     if (!profile) return NULL;
 
-    if (runepkg_util_file_exists(profile_path)) {
+    if (utility_util_file_exists(profile_path)) {
         profile->name = strdup(profile_name);
-        profile->arch = runepkg_util_get_config_value(profile_path, "arch", '=');
-        profile->subarch = runepkg_util_get_config_value(profile_path, "subarch", '=');
-        profile->abi = runepkg_util_get_config_value(profile_path, "abi", '=');
-        profile->float_type = runepkg_util_get_config_value(profile_path, "float", '=');
-        profile->libc = runepkg_util_get_config_value(profile_path, "libc", '=');
-        profile->triplet = runepkg_util_get_config_value(profile_path, "triplet", '=');
-        profile->deb_host_arch = runepkg_util_get_config_value(profile_path, "deb_host_arch", '=');
-        profile->sysroot = runepkg_util_get_config_value(profile_path, "sysroot", '=');
-        profile->crosstools = runepkg_util_get_config_value(profile_path, "crosstools", '=');
-        profile->cross_bin = runepkg_util_get_config_value(profile_path, "cross_bin", '=');
+        profile->arch = utility_util_get_config_value(profile_path, "arch", '=');
+        profile->subarch = utility_util_get_config_value(profile_path, "subarch", '=');
+        profile->abi = utility_util_get_config_value(profile_path, "abi", '=');
+        profile->float_type = utility_util_get_config_value(profile_path, "float", '=');
+        profile->libc = utility_util_get_config_value(profile_path, "libc", '=');
+        profile->triplet = utility_util_get_config_value(profile_path, "triplet", '=');
+        profile->deb_host_arch = utility_util_get_config_value(profile_path, "deb_host_arch", '=');
+        profile->sysroot = utility_util_get_config_value(profile_path, "sysroot", '=');
+        profile->crosstools = utility_util_get_config_value(profile_path, "crosstools", '=');
+        profile->cross_bin = utility_util_get_config_value(profile_path, "cross_bin", '=');
 
-        profile->cc = runepkg_util_get_config_value(profile_path, "CC", '=');
-        profile->cxx = runepkg_util_get_config_value(profile_path, "CXX", '=');
-        profile->ld = runepkg_util_get_config_value(profile_path, "LD", '=');
-        profile->ar = runepkg_util_get_config_value(profile_path, "AR", '=');
-        profile->ranlib = runepkg_util_get_config_value(profile_path, "RANLIB", '=');
-        profile->strip = runepkg_util_get_config_value(profile_path, "STRIP", '=');
-        profile->readelf = runepkg_util_get_config_value(profile_path, "READELF", '=');
-        profile->cflags = runepkg_util_get_config_value(profile_path, "CFLAGS", '=');
-        profile->cxxflags = runepkg_util_get_config_value(profile_path, "CXXFLAGS", '=');
-        profile->ldflags = runepkg_util_get_config_value(profile_path, "LDFLAGS", '=');
-        profile->pkg_config_sysroot_dir = runepkg_util_get_config_value(profile_path, "PKG_CONFIG_SYSROOT_DIR", '=');
-        profile->pkg_config_libdir = runepkg_util_get_config_value(profile_path, "PKG_CONFIG_LIBDIR", '=');
+        profile->cc = utility_util_get_config_value(profile_path, "CC", '=');
+        profile->cxx = utility_util_get_config_value(profile_path, "CXX", '=');
+        profile->ld = utility_util_get_config_value(profile_path, "LD", '=');
+        profile->ar = utility_util_get_config_value(profile_path, "AR", '=');
+        profile->ranlib = utility_util_get_config_value(profile_path, "RANLIB", '=');
+        profile->strip = utility_util_get_config_value(profile_path, "STRIP", '=');
+        profile->readelf = utility_util_get_config_value(profile_path, "READELF", '=');
+        profile->cflags = utility_util_get_config_value(profile_path, "CFLAGS", '=');
+        profile->cxxflags = utility_util_get_config_value(profile_path, "CXXFLAGS", '=');
+        profile->ldflags = utility_util_get_config_value(profile_path, "LDFLAGS", '=');
+        profile->pkg_config_sysroot_dir = utility_util_get_config_value(profile_path, "PKG_CONFIG_SYSROOT_DIR", '=');
+        profile->pkg_config_libdir = utility_util_get_config_value(profile_path, "PKG_CONFIG_LIBDIR", '=');
     } else {
         memset(&spec, 0, sizeof(spec));
-        if (runepkg_psychic_parse_target_arch(profile_name, &spec) == 0 && spec.gnu_triplet) {
+        if (utility_psychic_parse_target_arch(profile_name, &spec) == 0 && spec.gnu_triplet) {
             profile->name = strdup(spec.gnu_triplet);
             profile->deb_host_arch = strdup(spec.deb_arch);
             profile->triplet = strdup(spec.gnu_triplet);
-            runepkg_psychic_free_target_spec(&spec);
+            utility_psychic_free_target_spec(&spec);
         } else {
             profile->name = strdup(profile_name);
             profile->triplet = strdup(profile_name);
@@ -382,7 +382,7 @@ TargetProfile *runepkg_config_load_profile(const char *profile_name) {
     return profile;
 }
 
-void runepkg_config_free_profile(TargetProfile *profile) {
+void utility_config_free_profile(TargetProfile *profile) {
     if (!profile) return;
     free(profile->name); free(profile->arch); free(profile->subarch);
     free(profile->abi); free(profile->float_type); free(profile->libc);
@@ -395,12 +395,12 @@ void runepkg_config_free_profile(TargetProfile *profile) {
     free(profile);
 }
 
-int runepkg_config_load_active_state(void) {
+int utility_config_load_active_state(void) {
     char *state_path;
     char *at;
 
-    state_path = runepkg_config_resolve_path("active_target.conf", 1);
-    if (!state_path || !runepkg_util_file_exists(state_path)) {
+    state_path = utility_config_resolve_path("active_target.conf", 1);
+    if (!state_path || !utility_util_file_exists(state_path)) {
         free(state_path);
         return -1;
     }
@@ -410,12 +410,12 @@ int runepkg_config_load_active_state(void) {
     if (g_active_state.active_sysroot) free(g_active_state.active_sysroot);
     if (g_active_state.active_crosstools) free(g_active_state.active_crosstools);
 
-    g_active_state.active_target = runepkg_util_get_config_value(state_path, "ACTIVE_TARGET", '=');
-    g_active_state.active_triplet = runepkg_util_get_config_value(state_path, "ACTIVE_TRIPLET", '=');
-    g_active_state.active_sysroot = runepkg_util_get_config_value(state_path, "ACTIVE_SYSROOT", '=');
-    g_active_state.active_crosstools = runepkg_util_get_config_value(state_path, "ACTIVE_CROSSTOOLS", '=');
+    g_active_state.active_target = utility_util_get_config_value(state_path, "ACTIVE_TARGET", '=');
+    g_active_state.active_triplet = utility_util_get_config_value(state_path, "ACTIVE_TRIPLET", '=');
+    g_active_state.active_sysroot = utility_util_get_config_value(state_path, "ACTIVE_SYSROOT", '=');
+    g_active_state.active_crosstools = utility_util_get_config_value(state_path, "ACTIVE_CROSSTOOLS", '=');
 
-    at = runepkg_util_get_config_value(state_path, "ACTIVATED_AT", '=');
+    at = utility_util_get_config_value(state_path, "ACTIVATED_AT", '=');
     if (at) {
         g_active_state.activated_at = (int64_t)atol(at);
         free(at);
@@ -425,24 +425,24 @@ int runepkg_config_load_active_state(void) {
 
     if (!s_cli_pinned_profile) {
         if (g_active_profile) {
-            runepkg_config_free_profile(g_active_profile);
+            utility_config_free_profile(g_active_profile);
             g_active_profile = NULL;
         }
 
         if (g_active_state.active_target) {
-            g_active_profile = runepkg_config_load_profile(g_active_state.active_target);
+            g_active_profile = utility_config_load_profile(g_active_state.active_target);
         }
     }
 
     return 0;
 }
 
-int runepkg_config_save_active_state(const TargetProfile *profile) {
+int utility_config_save_active_state(const TargetProfile *profile) {
     char *state_path;
     char tmp_path[PATH_MAX];
     FILE *f;
 
-    state_path = runepkg_config_resolve_path("active_target.conf", 1);
+    state_path = utility_config_resolve_path("active_target.conf", 1);
     if (!state_path) return -1;
 
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", state_path);
@@ -470,14 +470,14 @@ int runepkg_config_save_active_state(const TargetProfile *profile) {
     }
 
     free(state_path);
-    runepkg_config_load_active_state();
+    utility_config_load_active_state();
     return 0;
 }
 
-char *runepkg_config_resolve_path(const char *filename, int type) {
+char *utility_config_resolve_path(const char *filename, int type) {
     const char *home = getenv("HOME");
     char *result = NULL;
-    char *config_path = runepkg_get_config_file_path();
+    char *config_path = utility_get_config_file_path();
 
     if (config_path) {
         char *dir = strdup(config_path);
@@ -489,17 +489,17 @@ char *runepkg_config_resolve_path(const char *filename, int type) {
                     if (strcmp(config_dir, "/etc/runepkg") == 0)
                         result = strdup("/etc/runepkg/config_registry.txt");
                     else
-                        result = runepkg_util_concat_path(config_dir, "config_registry.txt");
+                        result = utility_util_concat_path(config_dir, "config_registry.txt");
                 } else if (strcmp(filename, "active_target.conf") == 0) {
                     if (strcmp(config_dir, "/etc/runepkg") == 0)
                         result = strdup("/etc/runepkg/active_target.conf");
                     else if (home && strcmp(config_dir, home) == 0)
-                        result = runepkg_util_concat_path(home, ".runepkg_target.conf");
+                        result = utility_util_concat_path(home, ".utility_target.conf");
                     else
-                        result = runepkg_util_concat_path(config_dir, "active_target.conf");
+                        result = utility_util_concat_path(config_dir, "active_target.conf");
                 }
             } else if (type == 2) {
-                result = runepkg_util_concat_path(config_dir, "targets/");
+                result = utility_util_concat_path(config_dir, "targets/");
             }
         }
         free(dir);
@@ -509,11 +509,11 @@ char *runepkg_config_resolve_path(const char *filename, int type) {
     if (!result && home) {
         if (type == 1) {
             if (strcmp(filename, "config_registry") == 0)
-                result = runepkg_util_concat_path(home, ".runepkg_config.registry");
+                result = utility_util_concat_path(home, ".utility_config.registry");
             else if (strcmp(filename, "active_target.conf") == 0)
-                result = runepkg_util_concat_path(home, ".runepkg_target.conf");
+                result = utility_util_concat_path(home, ".utility_target.conf");
         } else if (type == 2) {
-            result = runepkg_util_concat_path(home, ".runepkg_targets/");
+            result = utility_util_concat_path(home, ".utility_targets/");
         }
     }
 
@@ -529,7 +529,7 @@ char *runepkg_config_resolve_path(const char *filename, int type) {
     return result;
 }
 
-char *runepkg_config_get_registry_path(const char *preferred_config) {
+char *utility_config_get_registry_path(const char *preferred_config) {
     const char *home = getenv("HOME");
     (void)preferred_config;
 
@@ -537,19 +537,19 @@ char *runepkg_config_get_registry_path(const char *preferred_config) {
         return strdup("/etc/runepkg/config_registry.txt");
     }
     if (home) {
-        return runepkg_util_concat_path(home, ".runepkg_config.registry");
+        return utility_util_concat_path(home, ".utility_config.registry");
     }
     return strdup("/etc/runepkg/config_registry.txt");
 }
 
-char *runepkg_config_find_in_registry(void) {
-    char *registry_path = runepkg_config_get_registry_path(NULL);
+char *utility_config_find_in_registry(void) {
+    char *registry_path = utility_config_get_registry_path(NULL);
     char cwd[PATH_MAX];
     char *found_config = NULL;
     FILE *f;
     char line[PATH_MAX * 2];
 
-    if (!registry_path || !runepkg_util_file_exists(registry_path)) {
+    if (!registry_path || !utility_util_file_exists(registry_path)) {
         free(registry_path);
         return NULL;
     }
@@ -566,7 +566,7 @@ char *runepkg_config_find_in_registry(void) {
     }
 
     while (fgets(line, sizeof(line), f)) {
-        char *trimmed = runepkg_util_trim_whitespace(line);
+        char *trimmed = utility_util_trim_whitespace(line);
         char *sep;
         if (trimmed[0] == '#' || trimmed[0] == '\0') continue;
 
@@ -575,8 +575,8 @@ char *runepkg_config_find_in_registry(void) {
             char *reg_dir, *reg_config;
             size_t reg_dir_len;
             *sep = '\0';
-            reg_dir = runepkg_util_trim_whitespace(trimmed);
-            reg_config = runepkg_util_trim_whitespace(sep + 1);
+            reg_dir = utility_util_trim_whitespace(trimmed);
+            reg_config = utility_util_trim_whitespace(sep + 1);
 
             reg_dir_len = strlen(reg_dir);
             if (strcmp(cwd, reg_dir) == 0 ||
@@ -592,14 +592,14 @@ char *runepkg_config_find_in_registry(void) {
     return found_config;
 }
 
-void runepkg_config_register_directory(const char *config_path) {
-    char *registry_path = runepkg_config_get_registry_path(config_path);
+void utility_config_register_directory(const char *config_path) {
+    char *registry_path = utility_config_get_registry_path(config_path);
     char cwd[PATH_MAX];
     FILE *f;
     char **lines = NULL;
     int line_count = 0;
     char buffer[PATH_MAX * 2];
-    bool found = false;
+    int found = 0;
     int i;
 
     if (!registry_path || !config_path) {
@@ -612,7 +612,7 @@ void runepkg_config_register_directory(const char *config_path) {
         return;
     }
 
-    runepkg_util_create_dir_recursive("/etc/runepkg", 0755);
+    utility_util_create_dir_recursive("/etc/runepkg", 0755);
 
     f = fopen(registry_path, "r");
     if (f) {
@@ -629,12 +629,12 @@ void runepkg_config_register_directory(const char *config_path) {
         if (sep) {
             char *reg_dir;
             *sep = '\0';
-            reg_dir = runepkg_util_trim_whitespace(trimmed);
+            reg_dir = utility_util_trim_whitespace(trimmed);
             if (strcmp(reg_dir, cwd) == 0) {
                 free(lines[i]);
                 snprintf(buffer, sizeof(buffer), "%s = %s\n", cwd, config_path);
                 lines[i] = strdup(buffer);
-                found = true;
+                found = 1;
                 free(trimmed);
                 break;
             }
@@ -660,31 +660,31 @@ void runepkg_config_register_directory(const char *config_path) {
     free(registry_path);
 }
 
-char *runepkg_get_config_file_path(void) {
+char *utility_get_config_file_path(void) {
     char *env_config_path;
     char *registry_config_path;
     const char *system_config_path = "/etc/runepkg/runepkgconfig";
     const char *home = getenv("HOME");
 
-    env_config_path = getenv("RUNEPKG_CONFIG_PATH");
-    if (env_config_path && runepkg_util_file_exists(env_config_path)) {
+    env_config_path = getenv("UTILITY_CONFIG_PATH");
+    if (env_config_path && utility_util_file_exists(env_config_path)) {
         return strdup(env_config_path);
     }
 
-    registry_config_path = runepkg_config_find_in_registry();
-    if (registry_config_path && runepkg_util_file_exists(registry_config_path)) {
+    registry_config_path = utility_config_find_in_registry();
+    if (registry_config_path && utility_util_file_exists(registry_config_path)) {
         return registry_config_path;
     }
     free(registry_config_path);
 
-    if (runepkg_util_file_exists(system_config_path)) {
+    if (utility_util_file_exists(system_config_path)) {
         return strdup(system_config_path);
     }
 
     if (home) {
         char user_path[PATH_MAX];
         snprintf(user_path, sizeof(user_path), "%s/.runepkg.conf", home);
-        if (runepkg_util_file_exists(user_path)) {
+        if (utility_util_file_exists(user_path)) {
             return strdup(user_path);
         }
     }
@@ -692,8 +692,8 @@ char *runepkg_get_config_file_path(void) {
     return NULL;
 }
 
-int runepkg_config_load(void) {
-    char *config_file_path = runepkg_get_config_file_path();
+int utility_config_load(void) {
+    char *config_file_path = utility_get_config_file_path();
     const char *home = getenv("HOME");
     char *saved_cli_profile = s_cli_pinned_profile ? strdup(s_cli_pinned_profile) : NULL;
 
@@ -703,102 +703,102 @@ int runepkg_config_load(void) {
             free(saved_cli_profile);
             return -1;
         }
-        g_runepkg_base_dir = runepkg_util_concat_path(home, "runepkg_dir");
-        g_control_dir = runepkg_util_concat_path(home, "runepkg_dir/control_dir");
-        g_runepkg_db_dir = runepkg_util_concat_path(home, "runepkg_dir/runepkg_db");
-        g_install_dir_internal = runepkg_util_concat_path(home, "runepkg_dir/install_dir");
+        g_utility_base_dir = utility_util_concat_path(home, "utility_dir");
+        g_control_dir = utility_util_concat_path(home, "utility_dir/control_dir");
+        g_utility_db_dir = utility_util_concat_path(home, "utility_dir/utility_db");
+        g_install_dir_internal = utility_util_concat_path(home, "utility_dir/install_dir");
         g_system_install_root = strdup(g_install_dir_internal);
         sync_db_derived_paths();
-        g_download_dir = runepkg_util_concat_path(g_runepkg_base_dir, "download_dir");
-        g_build_dir = runepkg_util_concat_path(g_runepkg_base_dir, "build_dir");
-        g_debs_dir = runepkg_util_concat_path(g_runepkg_base_dir, "debs");
-        g_log_dir = runepkg_util_concat_path(g_runepkg_base_dir, "log_dir");
-        g_md5_checks = true;
+        g_download_dir = utility_util_concat_path(g_utility_base_dir, "download_dir");
+        g_build_dir = utility_util_concat_path(g_utility_base_dir, "build_dir");
+        g_debs_dir = utility_util_concat_path(g_utility_base_dir, "debs");
+        g_log_dir = utility_util_concat_path(g_utility_base_dir, "log_dir");
+        g_md5_checks = 1;
     } else {
         char *cleanup_val, *md5_checks_val, *verify_sigs_val;
-        runepkg_config_cleanup();
-        g_runepkg_base_dir = runepkg_util_get_config_value(config_file_path, "runepkg_dir", '=');
-        g_control_dir = runepkg_util_get_config_value(config_file_path, "control_dir", '=');
-        g_runepkg_db_dir = runepkg_util_get_config_value(config_file_path, "runepkg_db", '=');
-        g_install_dir_internal = runepkg_util_get_config_value(config_file_path, "install_dir", '=');
+        utility_config_cleanup();
+        g_utility_base_dir = utility_util_get_config_value(config_file_path, "utility_dir", '=');
+        g_control_dir = utility_util_get_config_value(config_file_path, "control_dir", '=');
+        g_utility_db_dir = utility_util_get_config_value(config_file_path, "utility_db", '=');
+        g_install_dir_internal = utility_util_get_config_value(config_file_path, "install_dir", '=');
         if (!g_install_dir_internal) {
             g_install_dir_internal = strdup("/");
         }
         g_system_install_root = strdup(g_install_dir_internal);
         sync_db_derived_paths();
-        g_download_dir = runepkg_util_get_config_value(config_file_path, "download_dir", '=');
-        if (!g_download_dir && g_runepkg_base_dir) g_download_dir = runepkg_util_concat_path(g_runepkg_base_dir, "download_dir");
-        g_build_dir = runepkg_util_get_config_value(config_file_path, "build_dir", '=');
-        if (!g_build_dir && g_runepkg_base_dir) g_build_dir = runepkg_util_concat_path(g_runepkg_base_dir, "build_dir");
-        g_debs_dir = runepkg_util_get_config_value(config_file_path, "target_deb", '=');
-        if (!g_debs_dir && g_runepkg_base_dir) g_debs_dir = runepkg_util_concat_path(g_runepkg_base_dir, "debs");
-        g_log_dir = runepkg_util_get_config_value(config_file_path, "log_dir", '=');
-        if (!g_log_dir && g_runepkg_base_dir) g_log_dir = runepkg_util_concat_path(g_runepkg_base_dir, "log_dir");
+        g_download_dir = utility_util_get_config_value(config_file_path, "download_dir", '=');
+        if (!g_download_dir && g_utility_base_dir) g_download_dir = utility_util_concat_path(g_utility_base_dir, "download_dir");
+        g_build_dir = utility_util_get_config_value(config_file_path, "build_dir", '=');
+        if (!g_build_dir && g_utility_base_dir) g_build_dir = utility_util_concat_path(g_utility_base_dir, "build_dir");
+        g_debs_dir = utility_util_get_config_value(config_file_path, "target_deb", '=');
+        if (!g_debs_dir && g_utility_base_dir) g_debs_dir = utility_util_concat_path(g_utility_base_dir, "debs");
+        g_log_dir = utility_util_get_config_value(config_file_path, "log_dir", '=');
+        if (!g_log_dir && g_utility_base_dir) g_log_dir = utility_util_concat_path(g_utility_base_dir, "log_dir");
 
-        g_target_sysroot = runepkg_util_get_config_value(config_file_path, "target_sysroot", '=');
+        g_target_sysroot = utility_util_get_config_value(config_file_path, "target_sysroot", '=');
         if (!g_target_sysroot) {
-            g_target_sysroot = runepkg_util_get_config_value(config_file_path, "target_install_dir", '=');
+            g_target_sysroot = utility_util_get_config_value(config_file_path, "target_install_dir", '=');
         }
         g_target_install_dir = g_target_sysroot; /* Sync legacy alias */
 
-        g_target_arch = runepkg_util_get_config_value(config_file_path, "target_arch", '=');
-        g_dpkg_host = runepkg_util_get_config_value(config_file_path, "dpkg_host", '=');
+        g_target_arch = utility_util_get_config_value(config_file_path, "target_arch", '=');
+        g_dpkg_host = utility_util_get_config_value(config_file_path, "dpkg_host", '=');
 
-        cleanup_val = runepkg_util_get_config_value(config_file_path, "cleanup", '=');
-        md5_checks_val = runepkg_util_get_config_value(config_file_path, "md5_checks", '=');
-        verify_sigs_val = runepkg_util_get_config_value(config_file_path, "gpg_check", '=');
-        g_cleanup_extract_dirs = runepkg_util_parse_yes_no(cleanup_val, true);
-        g_md5_checks = runepkg_util_parse_yes_no(md5_checks_val, true);
-        g_verify_signatures = runepkg_util_parse_yes_no(verify_sigs_val, true);
+        cleanup_val = utility_util_get_config_value(config_file_path, "cleanup", '=');
+        md5_checks_val = utility_util_get_config_value(config_file_path, "md5_checks", '=');
+        verify_sigs_val = utility_util_get_config_value(config_file_path, "gpg_check", '=');
+        g_cleanup_extract_dirs = utility_util_parse_yes_no(cleanup_val, 1);
+        g_md5_checks = utility_util_parse_yes_no(md5_checks_val, 1);
+        g_verify_signatures = utility_util_parse_yes_no(verify_sigs_val, 1);
         free(cleanup_val); free(md5_checks_val); free(verify_sigs_val);
-        runepkg_config_load_sources(config_file_path);
+        utility_config_load_sources(config_file_path);
     }
 
     if (saved_cli_profile) {
         s_cli_pinned_profile = saved_cli_profile;
-        runepkg_config_activate_profile(s_cli_pinned_profile);
+        utility_config_activate_profile(s_cli_pinned_profile);
         if (g_system_install_root && g_target_sysroot) {
             free(g_system_install_root);
             g_system_install_root = strdup(g_target_sysroot);
         }
     } else {
         /* When --target is omitted on CLI, reset and plunge target state clean to host baseline */
-        runepkg_config_reset_target_context(0);
+        utility_config_reset_target_context(0);
         if (g_install_dir_internal && strcmp(g_install_dir_internal, "/") != 0) {
             char alt_db[PATH_MAX];
             normalize_and_get_db_dir(g_install_dir_internal, alt_db, sizeof(alt_db));
-            runepkg_util_free_and_null(&g_runepkg_db_dir);
-            g_runepkg_db_dir = strdup(alt_db);
+            utility_util_free_and_null(&g_utility_db_dir);
+            g_utility_db_dir = strdup(alt_db);
         }
-        runepkg_config_get_effective_db_dir();
+        utility_config_get_effective_db_dir();
     }
 
     free(config_file_path);
     return 0;
 }
 
-void runepkg_config_reset_target_context(int verbose) {
-    runepkg_antimatter_plunger(verbose);
+void utility_config_reset_target_context(int verbose) {
+    utility_antimatter_plunger(verbose);
 }
 
-void runepkg_config_cleanup(void) {
-    runepkg_util_free_and_null(&s_cli_pinned_profile);
-    runepkg_util_free_and_null(&g_runepkg_base_dir);
-    runepkg_util_free_and_null(&g_control_dir);
-    runepkg_util_free_and_null(&g_runepkg_db_dir);
-    runepkg_util_free_and_null(&g_install_dir_internal);
-    runepkg_util_free_and_null(&g_system_install_root);
-    runepkg_util_free_and_null(&g_pkglist_txt_path);
-    runepkg_util_free_and_null(&g_pkglist_bin_path);
-    runepkg_util_free_and_null(&g_runepkg_lists_dir);
-    runepkg_util_free_and_null(&g_download_dir);
-    runepkg_util_free_and_null(&g_build_dir);
-    runepkg_util_free_and_null(&g_debs_dir);
-    runepkg_util_free_and_null(&g_log_dir);
-    runepkg_util_free_and_null(&g_target_sysroot);
+void utility_config_cleanup(void) {
+    utility_util_free_and_null(&s_cli_pinned_profile);
+    utility_util_free_and_null(&g_utility_base_dir);
+    utility_util_free_and_null(&g_control_dir);
+    utility_util_free_and_null(&g_utility_db_dir);
+    utility_util_free_and_null(&g_install_dir_internal);
+    utility_util_free_and_null(&g_system_install_root);
+    utility_util_free_and_null(&g_pkglist_txt_path);
+    utility_util_free_and_null(&g_pkglist_bin_path);
+    utility_util_free_and_null(&g_utility_lists_dir);
+    utility_util_free_and_null(&g_download_dir);
+    utility_util_free_and_null(&g_build_dir);
+    utility_util_free_and_null(&g_debs_dir);
+    utility_util_free_and_null(&g_log_dir);
+    utility_util_free_and_null(&g_target_sysroot);
     g_target_install_dir = NULL;
-    runepkg_util_free_and_null(&g_target_arch);
-    runepkg_util_free_and_null(&g_dpkg_host);
+    utility_util_free_and_null(&g_target_arch);
+    utility_util_free_and_null(&g_dpkg_host);
 
     if (g_sources) {
         int i;
@@ -812,23 +812,23 @@ void runepkg_config_cleanup(void) {
         free(g_sources); g_sources = NULL; g_sources_count = 0;
     }
 
-    runepkg_util_free_and_null(&g_active_state.active_target);
-    runepkg_util_free_and_null(&g_active_state.active_triplet);
-    runepkg_util_free_and_null(&g_active_state.active_sysroot);
-    runepkg_util_free_and_null(&g_active_state.active_crosstools);
+    utility_util_free_and_null(&g_active_state.active_target);
+    utility_util_free_and_null(&g_active_state.active_triplet);
+    utility_util_free_and_null(&g_active_state.active_sysroot);
+    utility_util_free_and_null(&g_active_state.active_crosstools);
 
     if (g_active_profile) {
-        runepkg_config_free_profile(g_active_profile);
+        utility_config_free_profile(g_active_profile);
         g_active_profile = NULL;
     }
 }
 
-void runepkg_config_load_sources(const char *filepath) {
+void utility_config_load_sources(const char *filepath) {
     FILE *file = fopen(filepath, "r");
     char line[PATH_MAX * 2];
     if (!file) return;
     while (fgets(line, sizeof(line), file)) {
-        char *trimmed = runepkg_util_trim_whitespace(line);
+        char *trimmed = utility_util_trim_whitespace(line);
         if (strncmp(trimmed, "deb ", 4) == 0 || strncmp(trimmed, "deb-src ", 8) == 0) {
             char *type = NULL, *url = NULL, *suite = NULL, *components = NULL;
             char *token = strtok(trimmed, " \t");
@@ -838,7 +838,7 @@ void runepkg_config_load_sources(const char *filepath) {
             token = strtok(NULL, " \t");
             if (token) suite = strdup(token);
             components = strtok(NULL, "");
-            if (components) components = strdup(runepkg_util_trim_whitespace(components));
+            if (components) components = strdup(utility_util_trim_whitespace(components));
 
             if (type && url && suite) {
                 g_sources = (RuneSource **)realloc(g_sources, sizeof(RuneSource *) * (g_sources_count + 1));
@@ -856,44 +856,44 @@ void runepkg_config_load_sources(const char *filepath) {
     fclose(file);
 }
 
-void runepkg_init_paths(void) {
-    runepkg_log_verbose("Initializing runepkg paths from config...\n");
-    if (runepkg_config_load() != 0) {
+void utility_init_paths(void) {
+    utility_log_verbose("Initializing runepkg paths from config...\n");
+    if (utility_config_load() != 0) {
         fprintf(stderr, "Error: Failed to load runepkg configuration. Exiting.\n");
         exit(EXIT_FAILURE);
     }
-    runepkg_config_load_active_state();
+    utility_config_load_active_state();
 
-    if (!g_runepkg_base_dir || !g_control_dir || !g_runepkg_db_dir || !g_install_dir_internal) {
+    if (!g_utility_base_dir || !g_control_dir || !g_utility_db_dir || !g_install_dir_internal) {
         fprintf(stderr, "Error: Critical path variables are NULL. Exiting.\n");
-        runepkg_config_cleanup();
+        utility_config_cleanup();
         exit(EXIT_FAILURE);
     }
 
-    if (!runepkg_util_file_exists(g_runepkg_base_dir)) {
-        if (runepkg_util_create_dir_recursive(g_runepkg_base_dir, 0755) != 0) {
-            fprintf(stderr, "Error: Failed to create base directory %s\n", g_runepkg_base_dir);
-            runepkg_config_cleanup(); exit(EXIT_FAILURE);
+    if (!utility_util_file_exists(g_utility_base_dir)) {
+        if (utility_util_create_dir_recursive(g_utility_base_dir, 0755) != 0) {
+            fprintf(stderr, "Error: Failed to create base directory %s\n", g_utility_base_dir);
+            utility_config_cleanup(); exit(EXIT_FAILURE);
         }
     }
-    if (!runepkg_util_file_exists(g_control_dir)) runepkg_util_create_dir_recursive(g_control_dir, 0755);
-    if (!runepkg_util_file_exists(g_runepkg_db_dir)) runepkg_util_create_dir_recursive(g_runepkg_db_dir, 0755);
-    if (g_runepkg_lists_dir && !runepkg_util_file_exists(g_runepkg_lists_dir)) {
-        runepkg_util_create_dir_recursive(g_runepkg_lists_dir, 0755);
+    if (!utility_util_file_exists(g_control_dir)) utility_util_create_dir_recursive(g_control_dir, 0755);
+    if (!utility_util_file_exists(g_utility_db_dir)) utility_util_create_dir_recursive(g_utility_db_dir, 0755);
+    if (g_utility_lists_dir && !utility_util_file_exists(g_utility_lists_dir)) {
+        utility_util_create_dir_recursive(g_utility_lists_dir, 0755);
     }
-    if (g_download_dir && !runepkg_util_file_exists(g_download_dir)) runepkg_util_create_dir_recursive(g_download_dir, 0755);
-    if (g_build_dir && !runepkg_util_file_exists(g_build_dir)) runepkg_util_create_dir_recursive(g_build_dir, 0755);
-    if (g_debs_dir && !runepkg_util_file_exists(g_debs_dir)) runepkg_util_create_dir_recursive(g_debs_dir, 0755);
-    if (g_log_dir && !runepkg_util_file_exists(g_log_dir)) runepkg_util_create_dir_recursive(g_log_dir, 0755);
+    if (g_download_dir && !utility_util_file_exists(g_download_dir)) utility_util_create_dir_recursive(g_download_dir, 0755);
+    if (g_build_dir && !utility_util_file_exists(g_build_dir)) utility_util_create_dir_recursive(g_build_dir, 0755);
+    if (g_debs_dir && !utility_util_file_exists(g_debs_dir)) utility_util_create_dir_recursive(g_debs_dir, 0755);
+    if (g_log_dir && !utility_util_file_exists(g_log_dir)) utility_util_create_dir_recursive(g_log_dir, 0755);
 }
 
 /*
- * runepkg_config_resolve_usr_merge_path:
+ * utility_config_resolve_usr_merge_path:
  *   Canonicalizes relative package extraction path through usr-merge directory
  *   symlinks (/lib64 -> usr/lib64, /bin -> usr/bin) while strictly anchoring
  *   destination paths under sysroot when sysroot is non-NULL and non-"/".
  */
-int runepkg_config_resolve_usr_merge_path(
+int utility_config_resolve_usr_merge_path(
     const char *sysroot,
     const char *rel_path,
     char *out_real_path,
@@ -905,7 +905,7 @@ int runepkg_config_resolve_usr_merge_path(
     }
 
     /* Canonicalize path through Usr-Merge symlinks */
-    runepkg_util_canonicalize_usrmerge_path(rel_path, canon_path, sizeof(canon_path));
+    utility_util_canonicalize_usrmerge_path(rel_path, canon_path, sizeof(canon_path));
 
     /* Ensure path is strictly anchored under sysroot when sysroot is non-empty and non-"/" */
     if (sysroot && sysroot[0] != '\0' && strcmp(sysroot, "/") != 0) {

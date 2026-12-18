@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_ANTIMATTER_H
-#define RUNEPKG_ANTIMATTER_H
+#ifndef UTILITY_ANTIMATTER_H
+#define UTILITY_ANTIMATTER_H
 
 #include "utility_antimatter.h"
 
-#define runepkg_antimatter_purge utility_antimatter_purge
-#define runepkg_antimatter_plunger utility_antimatter_plunger
-#define runepkg_antimatter_validate_deb_meta utility_antimatter_validate_deb_meta
-#define runepkg_antimatter_validate_payload utility_antimatter_validate_payload
-#define runepkg_antimatter_assert_boundary utility_antimatter_assert_boundary
-#define runepkg_antimatter_shield_check utility_antimatter_shield_check
-#define runepkg_antimatter_probe_environment utility_antimatter_probe_environment
+#define utility_antimatter_purge utility_antimatter_purge
+#define utility_antimatter_plunger utility_antimatter_plunger
+#define utility_antimatter_validate_deb_meta utility_antimatter_validate_deb_meta
+#define utility_antimatter_validate_payload utility_antimatter_validate_payload
+#define utility_antimatter_assert_boundary utility_antimatter_assert_boundary
+#define utility_antimatter_shield_check utility_antimatter_shield_check
+#define utility_antimatter_probe_environment utility_antimatter_probe_environment
 
-#endif /* RUNEPKG_ANTIMATTER_H */
+#endif /* UTILITY_ANTIMATTER_H */

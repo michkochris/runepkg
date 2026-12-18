@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_ODDMATTER_H
-#define RUNEPKG_ODDMATTER_H
+#ifndef UTILITY_ODDMATTER_H
+#define UTILITY_ODDMATTER_H
 
 #include "utility_oddmatter.h"
 
-#define runepkg_oddmatter_purge utility_oddmatter_purge
-#define runepkg_oddmatter_plunger utility_oddmatter_plunger
-#define runepkg_oddmatter_validate_deb_meta utility_oddmatter_validate_deb_meta
-#define runepkg_oddmatter_validate_payload utility_oddmatter_validate_payload
-#define runepkg_oddmatter_assert_boundary utility_oddmatter_assert_boundary
-#define runepkg_oddmatter_shield_check utility_oddmatter_shield_check
-#define runepkg_oddmatter_probe_environment utility_oddmatter_probe_environment
+#define utility_oddmatter_purge utility_oddmatter_purge
+#define utility_oddmatter_plunger utility_oddmatter_plunger
+#define utility_oddmatter_validate_deb_meta utility_oddmatter_validate_deb_meta
+#define utility_oddmatter_validate_payload utility_oddmatter_validate_payload
+#define utility_oddmatter_assert_boundary utility_oddmatter_assert_boundary
+#define utility_oddmatter_shield_check utility_oddmatter_shield_check
+#define utility_oddmatter_probe_environment utility_oddmatter_probe_environment
 
-#endif /* RUNEPKG_ODDMATTER_H */
+#endif /* UTILITY_ODDMATTER_H */

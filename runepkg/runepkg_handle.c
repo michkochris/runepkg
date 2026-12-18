@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_handle.c
+- Filename:    utility_handle.c
 - Author:      <michkochris@gmail.com>
 - Date:        2026-08-26
 - Description: High-level CLI command request handlers and subsystem lifecycle management
@@ -31,25 +31,26 @@
 #include <sys/mman.h>
 #include <fcntl.h>
 
-#include "runepkg_portable.h"
-#include "runepkg_defensive.h"
-#include "runepkg_state.h"
+#include "utility_portable.h"
+#include "utility_defensive.h"
+#include "omni_state.h"
 #include "runepkg_handle.h"
-#include "runepkg_config.h"
-#include "runepkg_pack.h"
-#include "runepkg_hash.h"
-#include "runepkg_storage.h"
+#include "omni_config.h"
+#include "utility_package.h"
+#include "utility_hashtable.h"
+#include "omni_storage.h"
 #include "runepkg_util.h"
-#include "runepkg_digest.h"
+#include "utility_digestion.h"
 #include "runepkg_crypto.h"
+#include "utility_host.h"
 #include "runepkg_host.h"
-#include "runepkg_psychic.h"
+#include "utility_psychic.h"
 
 #ifdef ENABLE_CPP_FFI
-#include "runepkg_cpp_ffi.h"
+#include "utility_cpp_ffi.h"
 #endif
 
-#include "runepkg_completion.h"
+#include "omni_completion.h"
 
 static int compare_pkgs(const void *a, const void *b) {
     return strcmp(*(const char **)a, *(const char **)b);
@@ -72,7 +73,7 @@ int getloadavg(double loadavg[], int nelem) {
 }
 #endif
 
-runepkg_hash_table_t *installing_packages = NULL;
+utility_hash_table_t *installing_packages = NULL;
 
 int print_package_data_header(void) {
     size_t pkg_count;
@@ -82,14 +83,14 @@ int print_package_data_header(void) {
     off_t avail_space = 0;
     char used_str[32], avail_str[32];
 
-    if (!runepkg_main_hash_table) {
+    if (!utility_main_hash_table) {
         return 0;
     }
 
-    pkg_count = runepkg_main_hash_table->count;
+    pkg_count = utility_main_hash_table->count;
 
-    for (i = 0; i < runepkg_main_hash_table->size; i++) {
-        runepkg_hash_node_t *node = runepkg_main_hash_table->buckets[i];
+    for (i = 0; i < utility_main_hash_table->size; i++) {
+        utility_hash_node_t *node = utility_main_hash_table->buckets[i];
         while (node) {
             if (node->data.installed_size) {
                 total_installed_size += (off_t)atol(node->data.installed_size) * 1024;
@@ -98,12 +99,12 @@ int print_package_data_header(void) {
         }
     }
 
-    if (g_runepkg_db_dir && statvfs(g_runepkg_db_dir, &vfs) == 0) {
+    if (g_utility_db_dir && statvfs(g_utility_db_dir, &vfs) == 0) {
         avail_space = (off_t)vfs.f_bavail * vfs.f_frsize;
     }
 
-    runepkg_util_format_size(total_installed_size, used_str, sizeof(used_str));
-    runepkg_util_format_size(avail_space, avail_str, sizeof(avail_str));
+    utility_util_format_size(total_installed_size, used_str, sizeof(used_str));
+    utility_util_format_size(avail_space, avail_str, sizeof(avail_str));
 
     printf("Reading package data: %lu packages, %s used, %s available\n",
            (unsigned long)pkg_count, used_str, avail_str);
@@ -111,60 +112,60 @@ int print_package_data_header(void) {
     return (int)pkg_count;
 }
 
-int runepkg_init(void) {
+int utility_init(void) {
     if (!g_completion_mode && g_debug_mode) {
-        fprintf(stderr, "RUNEPKG_INIT REACHED\n");
+        fprintf(stderr, "UTILITY_INIT REACHED\n");
     }
-    runepkg_log_verbose("Initializing runepkg...\n");
+    utility_log_verbose("Initializing runepkg...\n");
 
-    runepkg_init_paths();
-    runepkg_config_get_effective_db_dir();
-    runepkg_host_init();
+    utility_init_paths();
+    utility_config_get_effective_db_dir();
+    utility_host_init();
     if (g_system_install_root && strcmp(g_system_install_root, "/") != 0) {
-        const char *prophecy_arch = g_target_arch ? g_target_arch : runepkg_host_get_architecture();
-        runepkg_psychic_prophecy_check(g_system_install_root, prophecy_arch);
+        const char *prophecy_arch = g_target_arch ? g_target_arch : utility_host_get_arch();
+        utility_psychic_prophecy_check(g_system_install_root, prophecy_arch);
     }
     if (!g_completion_mode) {
-        runepkg_fsm_recover_orphaned_transactions();
+        utility_fsm_recover_orphaned_transactions();
     }
-    /* We don't call runepkg_host_sync() here automatically to avoid startup lag.
+    /* We don't call utility_host_sync() here automatically to avoid startup lag.
      * Host sync is a manually triggered operation via 'runepkg sync'. */
 
-    if (!runepkg_main_hash_table) {
-        runepkg_main_hash_table = runepkg_hash_create_table(INITIAL_HASH_TABLE_SIZE);
-        if (!runepkg_main_hash_table) {
+    if (!utility_main_hash_table) {
+        utility_main_hash_table = utility_hash_create_table(INITIAL_HASH_TABLE_SIZE);
+        if (!utility_main_hash_table) {
             fprintf(stderr, "Error: Failed to create hash table for package management.\n");
             return -1;
         }
     }
 
     if (!installing_packages) {
-        installing_packages = runepkg_hash_create_table(32);
+        installing_packages = utility_hash_create_table(32);
         if (!installing_packages) {
             fprintf(stderr, "Error: Failed to create installing hash table.\n");
             return -1;
         }
     }
     if (!g_batch_planned_packages) {
-        g_batch_planned_packages = runepkg_hash_create_table(128);
+        g_batch_planned_packages = utility_hash_create_table(128);
         if (!g_batch_planned_packages) {
             fprintf(stderr, "Error: Failed to create batch planning hash table.\n");
             return -1;
         }
     }
 
-    runepkg_log_verbose("Hash tables initialized for package management.\n");
+    utility_log_verbose("Hash tables initialized for package management.\n");
 
     if (g_completion_mode) {
-        runepkg_log_verbose("Completion mode: skipping full package database load for performance.\n");
+        utility_log_verbose("Completion mode: skipping full package database load for performance.\n");
         return 0;
     }
 
-    if (g_runepkg_db_dir) {
+    if (g_utility_db_dir) {
         DIR *dir;
 
         /* 1. Load native runepkg packages from top-level db dir */
-        dir = opendir(g_runepkg_db_dir);
+        dir = opendir(g_utility_db_dir);
         if (dir) {
             struct dirent *entry;
             while ((entry = readdir(dir)) != NULL) {
@@ -180,24 +181,24 @@ int runepkg_init(void) {
                     memset(pkg_name, 0, sizeof(pkg_name));
                     memset(pkg_version, 0, sizeof(pkg_version));
 
-                    ver_dash = runepkg_util_find_version_separator(entry->d_name);
+                    ver_dash = utility_util_find_version_separator(entry->d_name);
                     if (ver_dash && ver_dash != entry->d_name) {
                         size_t name_len = (size_t)(ver_dash - entry->d_name);
                         if (name_len < sizeof(pkg_name)) {
                             memcpy(pkg_name, entry->d_name, name_len);
                             pkg_name[name_len] = '\0';
-                            runepkg_secure_strcpy(pkg_version, sizeof(pkg_version), ver_dash + 1);
+                            utility_defensive_secure_strcpy(pkg_version, sizeof(pkg_version), ver_dash + 1);
                         }
                     } else {
-                        runepkg_secure_strcpy(pkg_name, sizeof(pkg_name), entry->d_name);
+                        utility_defensive_secure_strcpy(pkg_name, sizeof(pkg_name), entry->d_name);
                         pkg_version[0] = '\0';
                     }
 
                     if (pkg_name[0]) {
                         PkgInfo pkg_info;
-                        if (runepkg_storage_read_package_info(pkg_name, pkg_version, &pkg_info) == 0) {
-                            runepkg_hash_add_package(runepkg_main_hash_table, &pkg_info);
-                            runepkg_pack_free_package_info(&pkg_info);
+                        if (utility_storage_read_package_info(pkg_name, pkg_version, &pkg_info) == 0) {
+                            utility_hash_add_package(utility_main_hash_table, &pkg_info);
+                            utility_pack_free_package_info(&pkg_info);
                         }
                     }
                 }
@@ -208,7 +209,7 @@ int runepkg_init(void) {
         /* 2. Load synced host packages from host subfolder if present */
         {
             char host_db_dir[PATH_MAX];
-            snprintf(host_db_dir, sizeof(host_db_dir), "%s/host", g_runepkg_db_dir);
+            snprintf(host_db_dir, sizeof(host_db_dir), "%s/host", g_utility_db_dir);
             dir = opendir(host_db_dir);
             if (dir) {
                 struct dirent *entry;
@@ -218,7 +219,7 @@ int runepkg_init(void) {
                         strcmp(entry->d_name, "..") != 0) {
                         char pkg_name[PATH_MAX];
                         char pkg_version[PATH_MAX];
-                        const char *ver_dash = runepkg_util_find_version_separator(entry->d_name);
+                        const char *ver_dash = utility_util_find_version_separator(entry->d_name);
 
                         memset(pkg_name, 0, sizeof(pkg_name));
                         memset(pkg_version, 0, sizeof(pkg_version));
@@ -228,18 +229,18 @@ int runepkg_init(void) {
                             if (name_len < sizeof(pkg_name)) {
                                 memcpy(pkg_name, entry->d_name, name_len);
                                 pkg_name[name_len] = '\0';
-                                runepkg_secure_strcpy(pkg_version, sizeof(pkg_version), ver_dash + 1);
+                                utility_defensive_secure_strcpy(pkg_version, sizeof(pkg_version), ver_dash + 1);
                             }
                         } else {
-                            runepkg_secure_strcpy(pkg_name, sizeof(pkg_name), entry->d_name);
+                            utility_defensive_secure_strcpy(pkg_name, sizeof(pkg_name), entry->d_name);
                             pkg_version[0] = '\0';
                         }
 
-                        if (pkg_name[0] && !runepkg_hash_search(runepkg_main_hash_table, pkg_name)) {
+                        if (pkg_name[0] && !utility_hash_search(utility_main_hash_table, pkg_name)) {
                             PkgInfo pkg_info;
-                            if (runepkg_storage_read_package_info(pkg_name, pkg_version, &pkg_info) == 0) {
-                                runepkg_hash_add_package(runepkg_main_hash_table, &pkg_info);
-                                runepkg_pack_free_package_info(&pkg_info);
+                            if (utility_storage_read_package_info(pkg_name, pkg_version, &pkg_info) == 0) {
+                                utility_hash_add_package(utility_main_hash_table, &pkg_info);
+                                utility_pack_free_package_info(&pkg_info);
                             }
                         }
                     }
@@ -252,34 +253,34 @@ int runepkg_init(void) {
     return 0;
 }
 
-void runepkg_cleanup(void) {
-    runepkg_log_verbose("Cleaning up runepkg environment...\n");
+void utility_cleanup(void) {
+    utility_log_verbose("Cleaning up runepkg environment...\n");
 
-    if (runepkg_main_hash_table) {
-        runepkg_hash_destroy_table(runepkg_main_hash_table);
-        runepkg_main_hash_table = NULL;
+    if (utility_main_hash_table) {
+        utility_hash_destroy_table(utility_main_hash_table);
+        utility_main_hash_table = NULL;
     }
 
     if (installing_packages) {
-        runepkg_hash_destroy_table(installing_packages);
+        utility_hash_destroy_table(installing_packages);
         installing_packages = NULL;
     }
 
     if (g_batch_planned_packages) {
-        runepkg_hash_destroy_table(g_batch_planned_packages);
+        utility_hash_destroy_table(g_batch_planned_packages);
         g_batch_planned_packages = NULL;
     }
-    runepkg_log_verbose("Hash tables destroyed and memory freed.\n");
+    utility_log_verbose("Hash tables destroyed and memory freed.\n");
 
-    runepkg_config_cleanup();
+    utility_config_cleanup();
 
-    runepkg_log_verbose("runepkg cleanup completed.\n");
+    utility_log_verbose("runepkg cleanup completed.\n");
 }
 
 void handle_remove_stdin(void) {
     char line[PATH_MAX * 2];
     while (fgets(line, sizeof(line), stdin) != NULL) {
-        char *trimmed = runepkg_util_trim_whitespace(line);
+        char *trimmed = utility_util_trim_whitespace(line);
         char *token;
         if (!trimmed || trimmed[0] == '\0') continue;
 
@@ -301,7 +302,7 @@ void handle_remove_listfile(const char *path) {
     }
 
     while (fgets(line, sizeof(line), fp) != NULL) {
-        char *trimmed = runepkg_util_trim_whitespace(line);
+        char *trimmed = utility_util_trim_whitespace(line);
         char *token;
         if (!trimmed || trimmed[0] == '\0' || trimmed[0] == '#') {
             continue;
@@ -331,19 +332,19 @@ int handle_remove(const char *package_name) {
         return -1;
     }
 
-    if (runepkg_fsm_init(&tx_ctx, package_name, "remove") == 0) {
+    if (utility_fsm_init(&tx_ctx, package_name, "remove") == 0) {
         step_prepare(&tx_ctx);
-        runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_COMMITTING);
+        utility_fsm_transition(&tx_ctx, UTILITY_STATE_COMMITTING);
     }
 
-    runepkg_util_safe_strncpy(name_buf, package_name, sizeof(name_buf));
-    trimmed = runepkg_util_trim_whitespace(name_buf);
+    utility_util_safe_strncpy(name_buf, package_name, sizeof(name_buf));
+    trimmed = utility_util_trim_whitespace(name_buf);
     if (!trimmed || trimmed[0] == '\0') {
         printf("Error: remove requires a package name.\n");
         return -1;
     }
 
-    if (!g_runepkg_db_dir) {
+    if (!g_utility_db_dir) {
         printf("Error: runepkg database directory not configured.\n");
         return -1;
     }
@@ -351,13 +352,13 @@ int handle_remove(const char *package_name) {
     memset(pkg_name, 0, sizeof(pkg_name));
     memset(pkg_version, 0, sizeof(pkg_version));
 
-    last_dash = runepkg_util_find_version_separator(trimmed);
+    last_dash = utility_util_find_version_separator(trimmed);
     if (last_dash && last_dash != trimmed) {
         size_t name_len = (size_t)(last_dash - trimmed);
         if (name_len < sizeof(pkg_name)) {
             memcpy(pkg_name, trimmed, name_len);
             pkg_name[name_len] = '\0';
-            runepkg_secure_strcpy(pkg_version, sizeof(pkg_version), last_dash + 1);
+            utility_defensive_secure_strcpy(pkg_version, sizeof(pkg_version), last_dash + 1);
         }
     }
 
@@ -373,12 +374,12 @@ int handle_remove(const char *package_name) {
         memset(match_name, 0, sizeof(match_name));
         memset(match_version, 0, sizeof(match_version));
 
-        db_dirs[0] = g_runepkg_db_dir;
-        db_dirs[1] = runepkg_util_concat_path(g_runepkg_db_dir, "host");
+        db_dirs[0] = g_utility_db_dir;
+        db_dirs[1] = utility_util_concat_path(g_utility_db_dir, "host");
 
         for (d = 0; d < 2; d++) {
             const char *cdir = db_dirs[d];
-            if (!cdir || !runepkg_util_is_directory(cdir)) {
+            if (!cdir || !utility_util_is_directory(cdir)) {
                 if (d == 1 && db_dirs[1]) free((void *)db_dirs[1]);
                 continue;
             }
@@ -396,7 +397,7 @@ int handle_remove(const char *package_name) {
                         strcmp(entry->d_name, "lists") == 0 ||
                         strcmp(entry->d_name, "host") == 0) continue;
 
-                    sep = runepkg_util_find_version_separator(entry->d_name);
+                    sep = utility_util_find_version_separator(entry->d_name);
                     memset(entry_name, 0, sizeof(entry_name));
                     memset(entry_ver, 0, sizeof(entry_ver));
 
@@ -405,15 +406,15 @@ int handle_remove(const char *package_name) {
                         if (nlen >= sizeof(entry_name)) nlen = sizeof(entry_name) - 1;
                         memcpy(entry_name, entry->d_name, nlen);
                         entry_name[nlen] = '\0';
-                        runepkg_secure_strcpy(entry_ver, sizeof(entry_ver), sep + 1);
+                        utility_defensive_secure_strcpy(entry_ver, sizeof(entry_ver), sep + 1);
                     } else {
-                        runepkg_secure_strcpy(entry_name, sizeof(entry_name), entry->d_name);
+                        utility_defensive_secure_strcpy(entry_name, sizeof(entry_name), entry->d_name);
                     }
 
                     if (strcmp(entry_name, trimmed) == 0 || strcmp(entry->d_name, trimmed) == 0) {
                         match_count = 1;
-                        runepkg_secure_strcpy(match_name, sizeof(match_name), entry_name);
-                        runepkg_secure_strcpy(match_version, sizeof(match_version), entry_ver);
+                        utility_defensive_secure_strcpy(match_name, sizeof(match_name), entry_name);
+                        utility_defensive_secure_strcpy(match_version, sizeof(match_version), entry_ver);
                         break;
                     }
                 }
@@ -424,14 +425,14 @@ int handle_remove(const char *package_name) {
         }
 
         if (match_count == 1) {
-            runepkg_secure_strcpy(pkg_name, sizeof(pkg_name), match_name);
-            runepkg_secure_strcpy(pkg_version, sizeof(pkg_version), match_version);
+            utility_defensive_secure_strcpy(pkg_name, sizeof(pkg_name), match_name);
+            utility_defensive_secure_strcpy(pkg_version, sizeof(pkg_version), match_version);
         } else if (match_count > 1) {
             DIR *list_dir;
             print_package_data_header();
             printf("'%s' not found... did you mean?\n\n", package_name);
 
-            list_dir = opendir(g_runepkg_db_dir);
+            list_dir = opendir(g_utility_db_dir);
             if (list_dir) {
                 char matches[100][PATH_MAX];
                 int match_idx = 0;
@@ -442,7 +443,7 @@ int handle_remove(const char *package_name) {
                         strcmp(sub_entry->d_name, "..") != 0 &&
                         strcmp(sub_entry->d_name, "lists") != 0) {
                         if (strstr(sub_entry->d_name, trimmed) != NULL) {
-                            runepkg_secure_strcpy(matches[match_idx], sizeof(matches[match_idx]), sub_entry->d_name);
+                            utility_defensive_secure_strcpy(matches[match_idx], sizeof(matches[match_idx]), sub_entry->d_name);
                             match_idx++;
                         }
                     }
@@ -455,14 +456,14 @@ int handle_remove(const char *package_name) {
                     for (k = 0; k < match_idx; k++) {
                         items[k] = matches[k];
                     }
-                    runepkg_util_print_columns(items, match_idx, "    ");
+                    utility_util_print_columns(items, match_idx, "    ");
                 }
             }
 
             return -2;
         } else {
             char suggestions[100][PATH_MAX];
-            int suggestion_count = runepkg_util_get_package_suggestions(trimmed, g_runepkg_db_dir, suggestions, 100);
+            int suggestion_count = utility_util_get_package_suggestions(trimmed, g_utility_db_dir, suggestions, 100);
 
             if (suggestion_count > 0) {
                 const char *items[100];
@@ -473,22 +474,22 @@ int handle_remove(const char *package_name) {
                 for (k = 0; k < suggestion_count; k++) {
                     items[k] = suggestions[k];
                 }
-                runepkg_util_print_columns(items, suggestion_count, "    ");
-                runepkg_log_fail("Package not found or ambiguous name", tx_ctx.log_dir);
+                utility_util_print_columns(items, suggestion_count, "    ");
+                utility_log_fail("Package not found or ambiguous name", tx_ctx.log_dir);
                 step_cleanup(&tx_ctx);
                 return -2;
             } else {
                 printf("'%s' not installed... did you mean?\n\n", package_name);
-                runepkg_log_fail("Package not installed", tx_ctx.log_dir);
+                utility_log_fail("Package not installed", tx_ctx.log_dir);
                 step_cleanup(&tx_ctx);
                 return -1;
             }
         }
     }
 
-    if (runepkg_storage_read_package_info(pkg_name, pkg_version, &pkg_info) != 0) {
+    if (utility_storage_read_package_info(pkg_name, pkg_version, &pkg_info) != 0) {
         printf("Error: package not installed: %s (%s)\n", pkg_name, pkg_version);
-        runepkg_log_fail("Failed to read package control info", tx_ctx.log_dir);
+        utility_log_fail("Failed to read package control info", tx_ctx.log_dir);
         step_cleanup(&tx_ctx);
         return -1;
     }
@@ -499,15 +500,15 @@ int handle_remove(const char *package_name) {
         fflush(stdout);
         if (fgets(response, sizeof(response), stdin) == NULL || (response[0] != 'y' && response[0] != 'Y')) {
             printf("Removal cancelled.\n");
-            runepkg_pack_free_package_info(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return -1;
         }
     }
 
     if (g_system_install_root && pkg_info.file_list && pkg_info.file_count > 0) {
         int idx;
-        extern int runepkg_execute_maintainer_script(const char *script_path, const PkgInfo *pkg_info, const char *action);
-        runepkg_execute_maintainer_script(pkg_info.prerm, &pkg_info, "remove");
+        extern int utility_execute_maintainer_script(const char *script_path, const PkgInfo *pkg_info, const char *action);
+        utility_execute_maintainer_script(pkg_info.prerm, &pkg_info, "remove");
 
         for (idx = 0; idx < pkg_info.file_count; idx++) {
             const char *rel = pkg_info.file_list[idx];
@@ -517,48 +518,48 @@ int handle_remove(const char *package_name) {
             if (rel[0] == '/') {
                 dst = strdup(rel);
             } else {
-                dst = runepkg_util_concat_path(g_system_install_root, rel);
+                dst = utility_util_concat_path(g_system_install_root, rel);
             }
             if (!dst) continue;
 
-            if (runepkg_util_file_exists(dst)) {
+            if (utility_util_file_exists(dst)) {
                 char backup_path[PATH_MAX];
                 const char *base_name = strrchr(dst, '/');
                 base_name = base_name ? base_name + 1 : dst;
-                runepkg_secure_snprintf(backup_path, sizeof(backup_path),
+                utility_secure_snprintf(backup_path, sizeof(backup_path),
                     "%s/%s.%ld.bak", tx_ctx.staging_dir, base_name, (long)time(NULL));
 
-                if (runepkg_util_copy_file(dst, backup_path) == 0) {
-                    runepkg_journal_record_delete(&tx_ctx, dst, backup_path);
+                if (utility_util_copy_file(dst, backup_path) == 0) {
+                    utility_journal_record_delete(&tx_ctx, dst, backup_path);
                 } else {
-                    runepkg_journal_record_delete(&tx_ctx, dst, "");
+                    utility_journal_record_delete(&tx_ctx, dst, "");
                 }
 
                 if (unlink(dst) != 0) {
-                    runepkg_log_verbose("Remove: failed to delete %s\n", dst);
+                    utility_log_verbose("Remove: failed to delete %s\n", dst);
                 }
             }
-            runepkg_util_free_and_null(&dst);
+            utility_util_free_and_null(&dst);
         }
 
-        runepkg_execute_maintainer_script(pkg_info.postrm, &pkg_info, "purge");
+        utility_execute_maintainer_script(pkg_info.postrm, &pkg_info, "purge");
     }
 
-    runepkg_pack_free_package_info(&pkg_info);
+    utility_pack_free_package_info(&pkg_info);
 
-    if (runepkg_storage_remove_package(pkg_name, pkg_version) != 0) {
+    if (utility_storage_remove_package(pkg_name, pkg_version) != 0) {
         printf("Warning: failed to remove package metadata for %s (%s)\n", pkg_name, pkg_version);
         return -1;
     }
 
     /* Integration: Notify host layer that a removal occurred for this package name */
-    runepkg_host_unregister_removal(pkg_name);
+    utility_host_unregister_removal(pkg_name);
 
-    runepkg_storage_build_autocomplete_index();
+    utility_storage_build_autocomplete_index();
     handle_update_pkglist();
 
     step_commit(&tx_ctx);
-    runepkg_fsm_transition(&tx_ctx, RUNEPKG_STATE_CLEANUP);
+    utility_fsm_transition(&tx_ctx, UTILITY_STATE_CLEANUP);
     step_cleanup(&tx_ctx);
 
     return 0;
@@ -568,16 +569,16 @@ int handle_remove(const char *package_name) {
 
 void handle_list(const char *pattern) {
     int listed;
-    runepkg_log_verbose("Listing installed packages...\n");
+    utility_log_verbose("Listing installed packages...\n");
 
     print_package_data_header();
 
     printf("Listing installed packages...\n\n");
-    listed = runepkg_storage_list_packages(pattern);
+    listed = utility_storage_list_packages(pattern);
     if (pattern && listed == 0) {
         printf("No packages match '%s'.\n", pattern);
     }
-    if (g_runepkg_db_dir) runepkg_log_verbose("  Database dir: %s\n", g_runepkg_db_dir);
+    if (g_utility_db_dir) utility_log_verbose("  Database dir: %s\n", g_utility_db_dir);
 }
 
 int handle_status(const char *package_name) {
@@ -589,7 +590,7 @@ int handle_status(const char *package_name) {
     const char *db_dirs[2];
     int d;
 
-    if (!package_name || !g_runepkg_db_dir) {
+    if (!package_name || !g_utility_db_dir) {
         printf("Error: Invalid package name or config.\n");
         return -1;
     }
@@ -599,12 +600,12 @@ int handle_status(const char *package_name) {
     memset(exact_match_name, 0, sizeof(exact_match_name));
     memset(exact_match_version, 0, sizeof(exact_match_version));
 
-    db_dirs[0] = g_runepkg_db_dir;
-    db_dirs[1] = runepkg_util_concat_path(g_runepkg_db_dir, "host");
+    db_dirs[0] = g_utility_db_dir;
+    db_dirs[1] = utility_util_concat_path(g_utility_db_dir, "host");
 
     for (d = 0; d < 2; d++) {
         const char *cdir = db_dirs[d];
-        if (!cdir || !runepkg_util_is_directory(cdir)) {
+        if (!cdir || !utility_util_is_directory(cdir)) {
             if (d == 1 && db_dirs[1]) free((void *)db_dirs[1]);
             continue;
         }
@@ -622,7 +623,7 @@ int handle_status(const char *package_name) {
                     strcmp(entry->d_name, "lists") == 0 ||
                     strcmp(entry->d_name, "host") == 0) continue;
 
-                sep = runepkg_util_find_version_separator(entry->d_name);
+                sep = utility_util_find_version_separator(entry->d_name);
                 memset(entry_name, 0, sizeof(entry_name));
                 memset(entry_ver, 0, sizeof(entry_ver));
 
@@ -631,15 +632,15 @@ int handle_status(const char *package_name) {
                     if (nlen >= sizeof(entry_name)) nlen = sizeof(entry_name) - 1;
                     memcpy(entry_name, entry->d_name, nlen);
                     entry_name[nlen] = '\0';
-                    runepkg_secure_strcpy(entry_ver, sizeof(entry_ver), sep + 1);
+                    utility_defensive_secure_strcpy(entry_ver, sizeof(entry_ver), sep + 1);
                 } else {
-                    runepkg_secure_strcpy(entry_name, sizeof(entry_name), entry->d_name);
+                    utility_defensive_secure_strcpy(entry_name, sizeof(entry_name), entry->d_name);
                 }
 
                 if (strcmp(entry_name, package_name) == 0 || strcmp(entry->d_name, package_name) == 0) {
                     exact_match_count = 1;
-                    runepkg_secure_strcpy(exact_match_name, sizeof(exact_match_name), entry_name);
-                    runepkg_secure_strcpy(exact_match_version, sizeof(exact_match_version), entry_ver);
+                    utility_defensive_secure_strcpy(exact_match_name, sizeof(exact_match_name), entry_name);
+                    utility_defensive_secure_strcpy(exact_match_version, sizeof(exact_match_version), entry_ver);
                     break;
                 }
             }
@@ -651,8 +652,8 @@ int handle_status(const char *package_name) {
 
     if (exact_match_count == 1) {
         PkgInfo pkg_info;
-        runepkg_pack_init_package_info(&pkg_info);
-        if (runepkg_storage_read_package_info(exact_match_name, exact_match_version, &pkg_info) == 0) {
+        utility_pack_init_package_info(&pkg_info);
+        if (utility_storage_read_package_info(exact_match_name, exact_match_version, &pkg_info) == 0) {
             printf("Package: %s\n", exact_match_name);
             printf("Version: %s\n", pkg_info.version ? pkg_info.version : "(unknown)");
             printf("Architecture: %s\n", pkg_info.architecture ? pkg_info.architecture : "(unknown)");
@@ -674,7 +675,7 @@ int handle_status(const char *package_name) {
             printf("Priority: %s\n", pkg_info.priority ? pkg_info.priority : "(unknown)");
             printf("Homepage: %s\n", pkg_info.homepage ? pkg_info.homepage : "(unknown)");
             printf("Files installed: %d\n", pkg_info.file_count);
-            runepkg_pack_free_package_info(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return 0;
         } else {
             if (exact_match_version[0] != '\0') {
@@ -682,7 +683,7 @@ int handle_status(const char *package_name) {
             } else {
                 printf("Failed to read package info for %s.\n", exact_match_name);
             }
-            runepkg_pack_free_package_info(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return -1;
         }
     } else {
@@ -691,7 +692,7 @@ int handle_status(const char *package_name) {
             char suggestions[12][PATH_MAX];
             int count;
 
-            if (runepkg_storage_find_provider(package_name, &prov_info) == 0) {
+            if (utility_storage_find_provider(package_name, &prov_info) == 0) {
                 printf("Package: %s\n", prov_info.package_name);
                 printf("Virtual-Package: %s (provided by %s)\n", package_name, prov_info.package_name);
                 printf("Version: %s\n", prov_info.version ? prov_info.version : "(unknown)");
@@ -714,30 +715,30 @@ int handle_status(const char *package_name) {
                 printf("Priority: %s\n", prov_info.priority ? prov_info.priority : "(unknown)");
                 printf("Homepage: %s\n", prov_info.homepage ? prov_info.homepage : "(unknown)");
                 printf("Files installed: 0\n");
-                runepkg_pack_free_package_info(&prov_info);
+                utility_pack_free_package_info(&prov_info);
                 return 0;
             }
 
             printf("'%s' not installed... did you mean?\n\n", package_name);
-            count = runepkg_completion_get_repo_suggestions(package_name, suggestions, 12);
+            count = utility_completion_get_repo_suggestions(package_name, suggestions, 12);
             if (count > 0) {
                 const char *items[12];
                 int idx;
                 for (idx = 0; idx < count; idx++) items[idx] = suggestions[idx];
-                runepkg_util_print_columns(items, count, "    ");
+                utility_util_print_columns(items, count, "    ");
             }
         } else {
             char suggestions[100][PATH_MAX];
             int match_num;
             printf("'%s' not found... did you mean?\n\n", package_name);
-            match_num = runepkg_util_get_package_suggestions(package_name, g_runepkg_db_dir, suggestions, 100);
+            match_num = utility_util_get_package_suggestions(package_name, g_utility_db_dir, suggestions, 100);
             if (match_num > 0) {
                 const char *items[100];
                 int idx;
                 for (idx = 0; idx < match_num; idx++) {
                     items[idx] = suggestions[idx];
                 }
-                runepkg_util_print_columns(items, match_num, "    ");
+                utility_util_print_columns(items, match_num, "    ");
             }
         }
         return -2;
@@ -749,16 +750,16 @@ void handle_search(const char *file_pattern) {
     struct dirent *entry;
     int found_matches = 0;
 
-    if (!file_pattern || !g_runepkg_db_dir) {
+    if (!file_pattern || !g_utility_db_dir) {
         printf("Error: Invalid file pattern or config.\n");
         return;
     }
 
     print_package_data_header();
 
-    dir = opendir(g_runepkg_db_dir);
+    dir = opendir(g_utility_db_dir);
     if (!dir) {
-        printf("Error: Cannot open runepkg database directory: %s\n", g_runepkg_db_dir);
+        printf("Error: Cannot open runepkg database directory: %s\n", g_utility_db_dir);
         return;
     }
 
@@ -772,13 +773,13 @@ void handle_search(const char *file_pattern) {
             strcmp(entry->d_name, "..") == 0 ||
             strcmp(entry->d_name, "lists") == 0) continue;
 
-        ver_dash = runepkg_util_find_version_separator(entry->d_name);
+        ver_dash = utility_util_find_version_separator(entry->d_name);
 
         if (ver_dash) {
             size_t name_len = (size_t)(ver_dash - entry->d_name);
             pkg_name = malloc(name_len + 1);
             if (pkg_name) {
-                runepkg_util_safe_strncpy(pkg_name, entry->d_name, name_len + 1);
+                utility_util_safe_strncpy(pkg_name, entry->d_name, name_len + 1);
                 pkg_name[name_len] = '\0';
             }
             pkg_version = strdup(ver_dash + 1);
@@ -789,9 +790,9 @@ void handle_search(const char *file_pattern) {
 
         {
             PkgInfo pkg_info;
-            runepkg_pack_init_package_info(&pkg_info);
+            utility_pack_init_package_info(&pkg_info);
 
-            if (runepkg_storage_read_package_info(pkg_name, pkg_version, &pkg_info) == 0) {
+            if (utility_storage_read_package_info(pkg_name, pkg_version, &pkg_info) == 0) {
                 int idx;
                 for (idx = 0; idx < pkg_info.file_count; idx++) {
                     if (strstr(pkg_info.file_list[idx], file_pattern) != NULL) {
@@ -801,7 +802,7 @@ void handle_search(const char *file_pattern) {
                 }
             }
 
-            runepkg_pack_free_package_info(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
         }
         free(pkg_name);
         free(pkg_version);
@@ -822,16 +823,16 @@ void handle_list_files(const char *package_name) {
     char match_version[PATH_MAX];
     size_t input_len;
 
-    if (!package_name || !g_runepkg_db_dir) {
+    if (!package_name || !g_utility_db_dir) {
         printf("Error: Invalid package name or config.\n");
         return;
     }
 
     print_package_data_header();
 
-    dir = opendir(g_runepkg_db_dir);
+    dir = opendir(g_utility_db_dir);
     if (!dir) {
-        printf("Error: Cannot open runepkg database directory: %s\n", g_runepkg_db_dir);
+        printf("Error: Cannot open runepkg database directory: %s\n", g_utility_db_dir);
         return;
     }
 
@@ -846,14 +847,14 @@ void handle_list_files(const char *package_name) {
 
         if (strcmp(entry->d_name, package_name) == 0) {
             const char *last_dash = NULL;
-            last_dash = runepkg_util_find_version_separator(entry->d_name);
+            last_dash = utility_util_find_version_separator(entry->d_name);
             if (last_dash) {
                 size_t name_len = (size_t)(last_dash - entry->d_name);
-                runepkg_util_safe_strncpy(match_name, entry->d_name, name_len + 1);
+                utility_util_safe_strncpy(match_name, entry->d_name, name_len + 1);
                 match_name[name_len] = '\0';
-                runepkg_secure_strcpy(match_version, sizeof(match_version), last_dash + 1);
+                utility_defensive_secure_strcpy(match_version, sizeof(match_version), last_dash + 1);
             } else {
-                runepkg_secure_strcpy(match_name, sizeof(match_name), entry->d_name);
+                utility_defensive_secure_strcpy(match_name, sizeof(match_name), entry->d_name);
                 match_version[0] = '\0';
             }
             match_count = 1;
@@ -866,8 +867,8 @@ void handle_list_files(const char *package_name) {
             if (*ver != '\0') {
                 match_count++;
                 if (match_count == 1) {
-                    runepkg_secure_strcpy(match_name, sizeof(match_name), package_name);
-                    runepkg_secure_strcpy(match_version, sizeof(match_version), ver);
+                    utility_defensive_secure_strcpy(match_name, sizeof(match_name), package_name);
+                    utility_defensive_secure_strcpy(match_version, sizeof(match_version), ver);
                 }
             }
         }
@@ -876,8 +877,8 @@ void handle_list_files(const char *package_name) {
 
     if (match_count == 1) {
         PkgInfo pkg_info;
-        runepkg_pack_init_package_info(&pkg_info);
-        if (runepkg_storage_read_package_info(match_name, match_version, &pkg_info) == 0) {
+        utility_pack_init_package_info(&pkg_info);
+        if (utility_storage_read_package_info(match_name, match_version, &pkg_info) == 0) {
             if (pkg_info.file_count > 0 && pkg_info.file_list) {
                 int idx;
                 for (idx = 0; idx < pkg_info.file_count; idx++) {
@@ -886,11 +887,11 @@ void handle_list_files(const char *package_name) {
             } else {
                 printf("No files recorded for %s (%s)\n", match_name, match_version);
             }
-            runepkg_pack_free_package_info(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return;
         } else {
             printf("Failed to read package info for %s %s.\n", match_name, match_version);
-            runepkg_pack_free_package_info(&pkg_info);
+            utility_pack_free_package_info(&pkg_info);
             return;
         }
     }
@@ -899,23 +900,23 @@ void handle_list_files(const char *package_name) {
         char suggestions[12][PATH_MAX];
         int count;
         printf("'%s' not installed... did you mean?\n\n", package_name);
-        count = runepkg_completion_get_repo_suggestions(package_name, suggestions, 12);
+        count = utility_completion_get_repo_suggestions(package_name, suggestions, 12);
         if (count > 0) {
             const char *items[12];
             int idx;
             for (idx = 0; idx < count; idx++) items[idx] = suggestions[idx];
-            runepkg_util_print_columns(items, count, "    ");
+            utility_util_print_columns(items, count, "    ");
         }
     } else {
         char suggestions[100][PATH_MAX];
         int suggestion_count;
         printf("'%s' not found... did you mean?\n\n", package_name);
-        suggestion_count = runepkg_util_get_package_suggestions(package_name, g_runepkg_db_dir, suggestions, 100);
+        suggestion_count = utility_util_get_package_suggestions(package_name, g_utility_db_dir, suggestions, 100);
         if (suggestion_count > 0) {
             const char *items[100];
             int idx;
             for (idx = 0; idx < suggestion_count; idx++) items[idx] = suggestions[idx];
-            runepkg_util_print_columns(items, suggestion_count, "    ");
+            utility_util_print_columns(items, suggestion_count, "    ");
         }
     }
 }
@@ -926,19 +927,19 @@ void handle_print_config(void) {
     printf("  target_arch:         %s\n", g_target_arch ? g_target_arch : "amd64:x86_64-linux-gnu");
     printf("\n");
     printf("  install_dir:         %s\n", g_install_dir_internal ? g_install_dir_internal : "/");
-    printf("  runepkg_db:          %s\n", g_runepkg_db_dir ? g_runepkg_db_dir : "/srv/lib/runepkg_dir/runepkg_db");
+    printf("  utility_db:          %s\n", g_utility_db_dir ? g_utility_db_dir : "/srv/lib/utility_dir/utility_db");
     printf("\n");
-    printf("  runepkg_dir:         %s\n", g_runepkg_base_dir ? g_runepkg_base_dir : "/srv/lib/runepkg_dir");
-    printf("  control_dir:         %s\n", g_control_dir ? g_control_dir : "/srv/lib/runepkg_dir/control_dir");
-    printf("  download_dir:        %s\n", g_download_dir ? g_download_dir : "/srv/lib/runepkg_dir/download_dir");
-    printf("  build_dir:           %s\n", g_build_dir ? g_build_dir : "/srv/lib/runepkg_dir/build_dir");
-    printf("  target_deb:          %s\n", g_debs_dir ? g_debs_dir : "/srv/lib/runepkg_dir/target_deb");
+    printf("  utility_dir:         %s\n", g_utility_base_dir ? g_utility_base_dir : "/srv/lib/utility_dir");
+    printf("  control_dir:         %s\n", g_control_dir ? g_control_dir : "/srv/lib/utility_dir/control_dir");
+    printf("  download_dir:        %s\n", g_download_dir ? g_download_dir : "/srv/lib/utility_dir/download_dir");
+    printf("  build_dir:           %s\n", g_build_dir ? g_build_dir : "/srv/lib/utility_dir/build_dir");
+    printf("  target_deb:          %s\n", g_debs_dir ? g_debs_dir : "/srv/lib/utility_dir/target_deb");
     printf("  cleanup:             %s\n", g_cleanup_extract_dirs ? "yes" : "no");
     printf("  md5_checks:          %s\n", g_md5_checks ? "yes" : "no");
     printf("\n");
     printf("  host_dpkg:           %s\n", g_dpkg_host ? g_dpkg_host : "auto");
     printf("\n");
-    printf("target_sysroot:      %s\n", g_target_sysroot ? g_target_sysroot : "/srv/lib/runepkg_dir/target_sysroot");
+    printf("target_sysroot:      %s\n", g_target_sysroot ? g_target_sysroot : "/srv/lib/utility_dir/target_sysroot");
     printf("\n");
 
     if (g_sources_count > 0 && g_sources) {
@@ -961,14 +962,14 @@ void handle_print_config(void) {
 }
 
 void handle_print_config_file(void) {
-    char *config_path = runepkg_get_config_file_path();
+    char *config_path = utility_get_config_file_path();
     if (config_path) {
         printf("Configuration file in use: %s\n", config_path);
         free(config_path);
     } else {
         printf("No configuration file found.\n");
         printf("Searched locations:\n");
-        printf("  1. $RUNEPKG_CONFIG_PATH environment variable\n");
+        printf("  1. $UTILITY_CONFIG_PATH environment variable\n");
         printf("  2. /etc/runepkg/runepkgconfig (system-wide)\n");
     }
 }
@@ -994,12 +995,12 @@ void handle_update_pkglist(void) {
 
     txt_file = fopen(g_pkglist_txt_path, "w");
     if (!txt_file) {
-        fprintf(stderr, "Error: Cannot open runepkg_autocomplete.txt for writing: %s\n", g_pkglist_txt_path);
+        fprintf(stderr, "Error: Cannot open utility_autocomplete.txt for writing: %s\n", g_pkglist_txt_path);
         return;
     }
 
-    if (g_runepkg_db_dir) {
-        DIR *dir = opendir(g_runepkg_db_dir);
+    if (g_utility_db_dir) {
+        DIR *dir = opendir(g_utility_db_dir);
         if (dir) {
             struct dirent *entry;
             while ((entry = readdir(dir)) != NULL) {
@@ -1065,7 +1066,7 @@ void handle_update_pkglist(void) {
         for (i = 0; i < count; i++) {
             if (!packages[i]) continue;
             if (g_build_dir) {
-                char *full = runepkg_util_concat_path(g_build_dir, packages[i]);
+                char *full = utility_util_concat_path(g_build_dir, packages[i]);
                 if (full) {
                     struct stat st;
                     if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) {
@@ -1089,10 +1090,10 @@ void handle_update_pkglist(void) {
     fsync(fileno(txt_file));
     fclose(txt_file);
 
-    if (runepkg_storage_build_autocomplete_index() != 0) {
-        runepkg_log_verbose("Warning: Failed to build binary autocomplete index.\n");
+    if (utility_storage_build_autocomplete_index() != 0) {
+        utility_log_verbose("Warning: Failed to build binary autocomplete index.\n");
     } else {
-        runepkg_log_verbose("Autocomplete list updated and binary index built.\n");
+        utility_log_verbose("Autocomplete list updated and binary index built.\n");
     }
 }
 
@@ -1107,7 +1108,7 @@ int handle_unpack(const char *deb_path, const char *dest_dir) {
         return -1;
     }
 
-    if (!runepkg_util_file_exists(deb_path)) {
+    if (!utility_util_file_exists(deb_path)) {
         fprintf(stderr, "\033[1;31mError:\033[0m File '%s' not found.\n", deb_path);
         return -1;
     }
@@ -1115,13 +1116,13 @@ int handle_unpack(const char *deb_path, const char *dest_dir) {
     if (dest_dir && dest_dir[0] != '\0') {
         target_dir = strdup(dest_dir);
     } else {
-        runepkg_secure_strcpy(deb_copy, sizeof(deb_copy), deb_path);
+        utility_defensive_secure_strcpy(deb_copy, sizeof(deb_copy), deb_path);
         bname = basename(deb_copy);
         blen = strlen(bname);
         if (blen > 4 && strcmp(bname + blen - 4, ".deb") == 0) {
             bname[blen - 4] = '\0';
         }
-        target_dir = runepkg_secure_sprintf(strlen(bname) + 16, "./%s_unpacked", bname);
+        target_dir = utility_secure_sprintf(strlen(bname) + 16, "./%s_unpacked", bname);
     }
 
     if (!target_dir) {
@@ -1130,13 +1131,13 @@ int handle_unpack(const char *deb_path, const char *dest_dir) {
     }
 
     /* Safety check: ensure target_dir does not exist as a non-empty directory */
-    if (runepkg_util_file_exists(target_dir) && !runepkg_util_is_dir_empty(target_dir)) {
+    if (utility_util_file_exists(target_dir) && !utility_util_is_dir_empty(target_dir)) {
         fprintf(stderr, "\033[1;31mError:\033[0m Target directory '%s' already exists and is not empty.\n", target_dir);
         free(target_dir);
         return -1;
     }
 
-    if (runepkg_util_extract_deb_complete(deb_path, target_dir) != 0) {
+    if (utility_util_extract_deb_complete(deb_path, target_dir) != 0) {
         fprintf(stderr, "\033[1;31mError:\033[0m Failed to unpack '%s' into '%s'.\n", deb_path, target_dir);
         free(target_dir);
         return -1;
@@ -1154,22 +1155,22 @@ int handle_build(const char *source_dir, const char *output_name) {
 
     if (!src) src = ".";
 
-    if (!runepkg_util_file_exists(src) || !runepkg_util_is_directory(src)) {
+    if (!utility_util_file_exists(src) || !utility_util_is_directory(src)) {
         fprintf(stderr, "\033[1;31mError:\033[0m Build source directory '%s' does not exist or is not a directory.\n", src);
         return -1;
     }
 
     if (!out) {
-        char *control_path = runepkg_util_concat_path(src, "control/control");
-        if (!control_path || !runepkg_util_file_exists(control_path)) {
+        char *control_path = utility_util_concat_path(src, "control/control");
+        if (!control_path || !utility_util_file_exists(control_path)) {
             free(control_path);
-            control_path = runepkg_util_concat_path(src, "DEBIAN/control");
+            control_path = utility_util_concat_path(src, "DEBIAN/control");
         }
 
-        if (control_path && runepkg_util_file_exists(control_path)) {
-            char *pkg = runepkg_util_get_config_value(control_path, "Package", ':');
-            char *ver = runepkg_util_get_config_value(control_path, "Version", ':');
-            char *arch = runepkg_util_get_config_value(control_path, "Architecture", ':');
+        if (control_path && utility_util_file_exists(control_path)) {
+            char *pkg = utility_util_get_config_value(control_path, "Package", ':');
+            char *ver = utility_util_get_config_value(control_path, "Version", ':');
+            char *arch = utility_util_get_config_value(control_path, "Architecture", ':');
 
             if (pkg && ver && arch) {
                 size_t len = strlen(pkg) + strlen(ver) + strlen(arch) + 7;
@@ -1189,12 +1190,12 @@ int handle_build(const char *source_dir, const char *output_name) {
             char *bname;
             char *filename;
 
-            runepkg_secure_strcpy(src_copy, sizeof(src_copy), src);
+            utility_defensive_secure_strcpy(src_copy, sizeof(src_copy), src);
             bname = basename(src_copy);
             if (strcmp(bname, ".") == 0 || strcmp(bname, "/") == 0) {
                 bname = "output";
             }
-            filename = runepkg_secure_sprintf(strlen(bname) + 5, "%s.deb", bname);
+            filename = utility_secure_sprintf(strlen(bname) + 5, "%s.deb", bname);
             if (filename) {
                 out_allocated = filename;
                 out = out_allocated;
@@ -1208,7 +1209,7 @@ int handle_build(const char *source_dir, const char *output_name) {
     }
 
     {
-        int ret = runepkg_util_create_deb(src, out);
+        int ret = utility_util_create_deb(src, out);
         if (ret == 0) {
             printf("\033[1;32m[build]\033[0m Successfully built package: %s\n", out);
         } else {
@@ -1228,7 +1229,7 @@ int handle_resolve_tree(const char *pkg_name) {
         printf("Error: resolve-tree requires a target package name.\n");
         return -1;
     }
-    return runepkg_resolver_dump_tree(pkg_name);
+    return utility_resolver_dump_tree(pkg_name);
 #else
     (void)pkg_name;
     printf("Notice: Target dependency resolver requires a C++ build with FFI enabled.\n");
@@ -1243,7 +1244,7 @@ int handle_resolve_build_tree(const char *pkg_name) {
         printf("Error: build-depends requires a target package name.\n");
         return -1;
     }
-    return runepkg_resolver_dump_build_tree(pkg_name);
+    return utility_resolver_dump_build_tree(pkg_name);
 #else
     (void)pkg_name;
     printf("Notice: Target build dependency resolver requires a C++ build with FFI enabled.\n");
@@ -1259,7 +1260,7 @@ int handle_resolve_cross_tree(const char *pkg_name) {
         printf("Error: cross-depends requires a target package name.\n");
         return -1;
     }
-    return runepkg_resolver_dump_cross_tree(pkg_name, g_target_arch ? g_target_arch : "");
+    return utility_resolver_dump_cross_tree(pkg_name, g_target_arch ? g_target_arch : "");
 #else
     (void)pkg_name;
     printf("Notice: Target cross dependency resolver requires a C++ build with FFI enabled.\n");
@@ -1283,9 +1284,9 @@ int handle_md5_check(const char *package_name) {
 
     print_package_data_header();
 
-    runepkg_pack_init_package_info(&pkg_info);
+    utility_pack_init_package_info(&pkg_info);
 
-    dir = opendir(g_runepkg_db_dir);
+    dir = opendir(g_utility_db_dir);
     if (!dir) return -1;
 
     memset(found_pkg, 0, sizeof(found_pkg));
@@ -1296,13 +1297,13 @@ int handle_md5_check(const char *package_name) {
             strcmp(entry->d_name, "lists") == 0) continue;
 
         if (strcmp(entry->d_name, package_name) == 0) {
-            runepkg_secure_strcpy(found_pkg, sizeof(found_pkg), entry->d_name);
+            utility_defensive_secure_strcpy(found_pkg, sizeof(found_pkg), entry->d_name);
             break;
         }
         {
             size_t len = strlen(package_name);
             if (strncmp(entry->d_name, package_name, len) == 0 && entry->d_name[len] == '-') {
-                runepkg_secure_strcpy(found_pkg, sizeof(found_pkg), entry->d_name);
+                utility_defensive_secure_strcpy(found_pkg, sizeof(found_pkg), entry->d_name);
                 break;
             }
         }
@@ -1313,12 +1314,12 @@ int handle_md5_check(const char *package_name) {
         char suggestions[100][PATH_MAX];
         int suggestion_count;
         printf("'%s' not installed... did you mean?\n\n", package_name);
-        suggestion_count = runepkg_util_get_package_suggestions(package_name, g_runepkg_db_dir, suggestions, 100);
+        suggestion_count = utility_util_get_package_suggestions(package_name, g_utility_db_dir, suggestions, 100);
         if (suggestion_count > 0) {
             const char *items[100];
             int i;
             for (i = 0; i < suggestion_count; i++) items[i] = suggestions[i];
-            runepkg_util_print_columns(items, suggestion_count, "    ");
+            utility_util_print_columns(items, suggestion_count, "    ");
         }
         return -1;
     }
@@ -1328,30 +1329,30 @@ int handle_md5_check(const char *package_name) {
     *v = '\0';
     version = v + 1;
 
-    if (runepkg_storage_read_package_info(found_pkg, version, &pkg_info) != 0) {
-        runepkg_util_error("Failed to read metadata for %s (%s)\n", found_pkg, version);
+    if (utility_storage_read_package_info(found_pkg, version, &pkg_info) != 0) {
+        utility_util_error("Failed to read metadata for %s (%s)\n", found_pkg, version);
         return -1;
     }
 
     if (!g_system_install_root) {
-        runepkg_pack_free_package_info(&pkg_info);
+        utility_pack_free_package_info(&pkg_info);
         return -1;
     }
 
-    runepkg_storage_get_package_path(found_pkg, version, pkg_db_path);
-    md5sums_path = runepkg_util_concat_path(pkg_db_path, "md5sums");
+    utility_storage_get_package_path(found_pkg, version, pkg_db_path);
+    md5sums_path = utility_util_concat_path(pkg_db_path, "md5sums");
 
-    if (!runepkg_util_file_exists(md5sums_path)) {
+    if (!utility_util_file_exists(md5sums_path)) {
         printf("No md5sums file for %s, cannot verify.\n", package_name);
         free(md5sums_path);
-        runepkg_pack_free_package_info(&pkg_info);
+        utility_pack_free_package_info(&pkg_info);
         return -1;
     }
 
     f = fopen(md5sums_path, "r");
     if (!f) {
         free(md5sums_path);
-        runepkg_pack_free_package_info(&pkg_info);
+        utility_pack_free_package_info(&pkg_info);
         return -1;
     }
 
@@ -1365,9 +1366,9 @@ int handle_md5_check(const char *package_name) {
             total++;
 
             {
-                char *full = runepkg_util_concat_path(g_system_install_root, rel);
+                char *full = utility_util_concat_path(g_system_install_root, rel);
                 char act[33];
-                if (runepkg_digest_file_md5(full, act) == 0) {
+                if (utility_digest_file_md5(full, act) == 0) {
                     if (strcmp(exp, act) == 0) {
                         ok++;
                     } else {
@@ -1391,10 +1392,10 @@ int handle_md5_check(const char *package_name) {
         }
 
         pkg_info.md5_verified = (fail == 0);
-        runepkg_storage_write_package_info(found_pkg, version, &pkg_info);
+        utility_storage_write_package_info(found_pkg, version, &pkg_info);
     }
 
-    runepkg_pack_free_package_info(&pkg_info);
+    utility_pack_free_package_info(&pkg_info);
     return 0;
 }
 
@@ -1418,7 +1419,7 @@ void handle_version(void) {
 void handle_verify_package(const char *package_name) {
     if (!package_name) return;
 
-    if (!runepkg_crypto_is_enabled()) {
+    if (!utility_crypto_is_enabled()) {
         printf("\033[1;33m[security]\033[0m Cryptographic verification is currently disabled in config.\n");
         printf("Set 'gpg_check=yes' in runepkgconfig to enable.\n");
         return;

@@ -28,17 +28,17 @@ utility_hash_table_t *utility_main_hash_table = NULL;
 /**
  * @brief Checks if a number is prime.
  */
-static bool is_prime(size_t num) {
+static int is_prime(size_t num) {
     size_t i;
-    if (num <= 1) return false;
-    if (num <= 3) return true;
-    if (num % 2 == 0 || num % 3 == 0) return false;
+    if (num <= 1) return 0;
+    if (num <= 3) return 1;
+    if (num % 2 == 0 || num % 3 == 0) return 0;
 
     for (i = 5; i * i <= num; i += 6) {
         if (num % i == 0 || num % (i + 2) == 0)
-            return false;
+            return 0;
     }
-    return true;
+    return 1;
 }
 
 /**
@@ -142,14 +142,14 @@ utility_hash_table_t* utility_hash_create_table(size_t initial_size) {
     table->buckets = utility_secure_calloc(initial_size, sizeof(utility_hash_node_t*));
     if (!table->buckets) {
         utility_util_error("Failed to allocate memory for hash table buckets.\n");
-        utility_secure_free((void**)&table, sizeof(utility_hash_table_t));
+        utility_secure_free((void*)&table, sizeof(utility_hash_table_t));
         return NULL;
     }
 
     table->provides_buckets = utility_secure_calloc(initial_size, sizeof(utility_provides_node_t*));
     if (!table->provides_buckets) {
-        utility_secure_free((void**)&table->buckets, initial_size * sizeof(utility_hash_node_t*));
-        utility_secure_free((void**)&table, sizeof(utility_hash_table_t));
+        utility_secure_free((void*)&table->buckets, initial_size * sizeof(utility_hash_node_t*));
+        utility_secure_free((void*)&table, sizeof(utility_hash_table_t));
         return NULL;
     }
 

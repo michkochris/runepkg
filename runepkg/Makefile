@@ -142,7 +142,10 @@ C_SOURCES = runepkg_cli.c runepkg_handle.c omni_config.c utility_utilities.c \
             utility_truematter.c utility_darkmatter.c utility_exomatter.c utility_fluxmatter.c \
             utility_rawmatter.c utility_submatter.c utility_oddmatter.c utility_neomatter.c \
             utility_voidmatter.c utility_mirrormatter.c utility_spinmatter.c utility_nullmatter.c \
-            utility_redmatter.c utility_protomatter.c utility_graymatter.c utility_digestion.c
+            utility_redmatter.c utility_protomatter.c utility_graymatter.c utility_digestion.c \
+            utility_cpio.c utility_zstd.c \
+            utility_tri_pkg.c utility_tri_pkg_dep.c utility_tri_pkg_deb.c \
+            utility_tri_pkg_alpm.c utility_tri_pkg_rpm.c
 
 ifeq ($(WITH_CPP),1)
   override CFLAGS   += -DENABLE_CPP_FFI
@@ -164,14 +167,16 @@ endif
 OBJS = $(C_SOURCES:.c=.o) $(CPP_OBJECTS)
 RUNAS_OBJS = runas.o runepkg_multiarch.o runepkg_building.o runepkg_network.o \
              runepkg_security.o runepkg_utility.o runepkg_resolver.o runepkg_guard.o \
-             runepkg_util.o runepkg_config.o runepkg_hash.o runepkg_storage.o \
-             runepkg_defensive.o runepkg_pack.o runepkg_handle.o runepkg_completion.o \
+             utility_utilities.o omni_config.o runepkg_hash.o omni_storage.o \
+             utility_defensive.o utility_package.o runepkg_handle.o omni_completion.o \
              runepkg_install.o  runepkg_crypto.o runepkg_host.o \
-             runepkg_state.o runepkg_psychic.o runepkg_antimatter.o \
-             runepkg_truematter.o runepkg_darkmatter.o runepkg_exomatter.o runepkg_fluxmatter.o \
-             runepkg_rawmatter.o runepkg_submatter.o runepkg_oddmatter.o runepkg_neomatter.o \
-             runepkg_voidmatter.o runepkg_mirrormatter.o runepkg_spinmatter.o runepkg_nullmatter.o \
-             runepkg_redmatter.o runepkg_protomatter.o runepkg_graymatter.o runepkg_digest.o
+             omni_state.o utility_psychic.o utility_antimatter.o \
+             utility_truematter.o utility_darkmatter.o utility_exomatter.o utility_fluxmatter.o \
+             utility_rawmatter.o utility_submatter.o utility_oddmatter.o utility_neomatter.o \
+             utility_voidmatter.o utility_mirrormatter.o utility_spinmatter.o utility_nullmatter.o \
+             utility_redmatter.o utility_protomatter.o utility_graymatter.o utility_digestion.o \
+             utility_tri_pkg.o utility_tri_pkg_dep.o utility_tri_pkg_deb.o \
+             utility_tri_pkg_alpm.o utility_tri_pkg_rpm.o utility_cpio.o utility_zstd.o
 
 HEADERS = $(wildcard runepkg_*.h) runepkg_archive_contracts.h
 
@@ -223,7 +228,12 @@ build-banner:
 	$(if $(filter 1,$(MUSL)),@echo "  Libc:       $(YELLOW)musl$(RESET)",)
 	@echo ""
 
-all: with-all
+all:
+	$(Q)if [ "$(CPP_WRAPPER_EXISTS)" = "1" ]; then \
+		$(MAKE) WITH_CPP=1 build; \
+	else \
+		$(MAKE) WITH_CPP=0 build; \
+	fi
 
 with-all:
 	$(Q)$(MAKE) WITH_CPP=1 build

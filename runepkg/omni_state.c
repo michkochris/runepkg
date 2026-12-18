@@ -221,7 +221,7 @@ int omni_fsm_init(omni_transaction_ctx_t *ctx, const char *pkg_name, const char 
 
     memset(ctx, 0, sizeof(omni_transaction_ctx_t));
     ctx->state = UTILITY_STATE_IDLE;
-    ctx->committed = false;
+    ctx->committed = 0;
     ctx->cleanup_enabled = g_cleanup_extract_dirs;
     ctx->lock_fd = -1;
     ctx->sig_pipe[0] = -1;
@@ -455,7 +455,7 @@ int step_commit(omni_transaction_ctx_t *ctx)
         curr = curr->next;
     }
 
-    ctx->committed = true;
+    ctx->committed = 1;
     utility_log_write("INFO", "Committed all transactional changes successfully for %s", ctx->package_name);
     return 0;
 }
@@ -708,13 +708,13 @@ int omni_fsm_inspect_transaction(const char *target)
 
 
 /* --- C SYMBOL EXPORT ALIASES --- */
-#undef runepkg_fsm_init
-#undef runepkg_fsm_transition
-#undef runepkg_fsm_recover_orphaned_transactions
-#undef runepkg_journal_record_create
-#undef runepkg_journal_record_overwrite
-#undef runepkg_journal_record_delete
-#undef runepkg_set_current_tx
-#undef runepkg_get_current_tx
+#undef utility_fsm_init
+#undef utility_fsm_transition
+#undef utility_fsm_recover_orphaned_transactions
+#undef utility_journal_record_create
+#undef utility_journal_record_overwrite
+#undef utility_journal_record_delete
+#undef utility_set_current_tx
+#undef utility_get_current_tx
 
 /* End of omni_state.c */

@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_hash.c
+- Filename:    utility_hash.c
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-04
 - Description: High-performance in-memory hash table implementation for package indexing and control fields
@@ -11,34 +11,34 @@
 -
  ******************************************************************************/
 
-#include "runepkg_portable.h"
-#include "runepkg_hash.h"
+#include "utility_portable.h"
+#include "utility_hashtable.h"
 #include "runepkg_util.h"
-#include "runepkg_pack.h"
-#include "runepkg_defensive.h"
+#include "utility_package.h"
+#include "utility_defensive.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 /* --- Global Variables --- */
-runepkg_hash_table_t *runepkg_main_hash_table = NULL;
+utility_hash_table_t *utility_main_hash_table = NULL;
 
 /* --- Utility Functions --- */
 
 /**
  * @brief Checks if a number is prime.
  */
-static bool is_prime(size_t num) {
+static int is_prime(size_t num) {
     size_t i;
-    if (num <= 1) return false;
-    if (num <= 3) return true;
-    if (num % 2 == 0 || num % 3 == 0) return false;
+    if (num <= 1) return 0;
+    if (num <= 3) return 1;
+    if (num % 2 == 0 || num % 3 == 0) return 0;
 
     for (i = 5; i * i <= num; i += 6) {
         if (num % i == 0 || num % (i + 2) == 0)
-            return false;
+            return 0;
     }
-    return true;
+    return 1;
 }
 
 /**
@@ -74,43 +74,43 @@ static unsigned int hash_function(const char *name, size_t table_size) {
 
 /* --- Memory Management Functions --- */
 
-void runepkg_hash_free_package_info(PkgInfo *pkg_info) {
+void utility_hash_free_package_info(PkgInfo *pkg_info) {
     if (!pkg_info) return;
 
-    runepkg_util_free_and_null(&pkg_info->package_name);
-    runepkg_util_free_and_null(&pkg_info->version);
-    runepkg_util_free_and_null(&pkg_info->architecture);
-    runepkg_util_free_and_null(&pkg_info->maintainer);
-    runepkg_util_free_and_null(&pkg_info->description);
-    runepkg_util_free_and_null(&pkg_info->depends);
-    runepkg_util_free_and_null(&pkg_info->pre_depends);
-    runepkg_util_free_and_null(&pkg_info->provides);
-    runepkg_util_free_and_null(&pkg_info->build_depends);
-    runepkg_util_free_and_null(&pkg_info->build_depends_indep);
-    runepkg_util_free_and_null(&pkg_info->build_depends_arch);
-    runepkg_util_free_and_null(&pkg_info->conflicts);
-    runepkg_util_free_and_null(&pkg_info->breaks);
-    runepkg_util_free_and_null(&pkg_info->recommends);
-    runepkg_util_free_and_null(&pkg_info->suggests);
-    runepkg_util_free_and_null(&pkg_info->installed_size);
-    runepkg_util_free_and_null(&pkg_info->section);
-    runepkg_util_free_and_null(&pkg_info->priority);
-    runepkg_util_free_and_null(&pkg_info->homepage);
-    runepkg_util_free_and_null(&pkg_info->filename);
-    runepkg_util_free_and_null(&pkg_info->multi_arch);
-    runepkg_util_free_and_null(&pkg_info->source_name);
-    runepkg_util_free_and_null(&pkg_info->preinst);
-    runepkg_util_free_and_null(&pkg_info->postinst);
-    runepkg_util_free_and_null(&pkg_info->prerm);
-    runepkg_util_free_and_null(&pkg_info->postrm);
-    runepkg_util_free_and_null(&pkg_info->control_dir_path);
-    runepkg_util_free_and_null(&pkg_info->data_dir_path);
-    runepkg_util_free_and_null(&pkg_info->extraction_workspace_path);
+    utility_util_free_and_null(&pkg_info->package_name);
+    utility_util_free_and_null(&pkg_info->version);
+    utility_util_free_and_null(&pkg_info->architecture);
+    utility_util_free_and_null(&pkg_info->maintainer);
+    utility_util_free_and_null(&pkg_info->description);
+    utility_util_free_and_null(&pkg_info->depends);
+    utility_util_free_and_null(&pkg_info->pre_depends);
+    utility_util_free_and_null(&pkg_info->provides);
+    utility_util_free_and_null(&pkg_info->build_depends);
+    utility_util_free_and_null(&pkg_info->build_depends_indep);
+    utility_util_free_and_null(&pkg_info->build_depends_arch);
+    utility_util_free_and_null(&pkg_info->conflicts);
+    utility_util_free_and_null(&pkg_info->breaks);
+    utility_util_free_and_null(&pkg_info->recommends);
+    utility_util_free_and_null(&pkg_info->suggests);
+    utility_util_free_and_null(&pkg_info->installed_size);
+    utility_util_free_and_null(&pkg_info->section);
+    utility_util_free_and_null(&pkg_info->priority);
+    utility_util_free_and_null(&pkg_info->homepage);
+    utility_util_free_and_null(&pkg_info->filename);
+    utility_util_free_and_null(&pkg_info->multi_arch);
+    utility_util_free_and_null(&pkg_info->source_name);
+    utility_util_free_and_null(&pkg_info->preinst);
+    utility_util_free_and_null(&pkg_info->postinst);
+    utility_util_free_and_null(&pkg_info->prerm);
+    utility_util_free_and_null(&pkg_info->postrm);
+    utility_util_free_and_null(&pkg_info->control_dir_path);
+    utility_util_free_and_null(&pkg_info->data_dir_path);
+    utility_util_free_and_null(&pkg_info->extraction_workspace_path);
 
     if (pkg_info->file_list) {
         int i;
         for (i = 0; i < pkg_info->file_count; i++) {
-            runepkg_util_free_and_null(&pkg_info->file_list[i]);
+            utility_util_free_and_null(&pkg_info->file_list[i]);
         }
         free(pkg_info->file_list);
         pkg_info->file_list = NULL;
@@ -120,17 +120,17 @@ void runepkg_hash_free_package_info(PkgInfo *pkg_info) {
 
 /* --- Hash Table Core Functions --- */
 
-runepkg_hash_table_t* runepkg_hash_create_table(size_t initial_size) {
-    runepkg_hash_table_t *table;
+utility_hash_table_t* utility_hash_create_table(size_t initial_size) {
+    utility_hash_table_t *table;
     utility_error_t err = utility_validate_size(initial_size, 1000000, "hash table size");
-    if (err != RUNEPKG_SUCCESS) {
-        runepkg_util_error("Invalid hash table size: %s\n", utility_error_string(err));
+    if (err != UTILITY_SUCCESS) {
+        utility_util_error("Invalid hash table size: %s\n", utility_error_string(err));
         return NULL;
     }
 
-    table = utility_secure_malloc(sizeof(runepkg_hash_table_t));
+    table = utility_secure_malloc(sizeof(utility_hash_table_t));
     if (!table) {
-        runepkg_util_error("Failed to allocate memory for hash table structure.\n");
+        utility_util_error("Failed to allocate memory for hash table structure.\n");
         return NULL;
     }
 
@@ -139,17 +139,17 @@ runepkg_hash_table_t* runepkg_hash_create_table(size_t initial_size) {
     }
     initial_size = find_next_prime(initial_size);
 
-    table->buckets = utility_secure_calloc(initial_size, sizeof(runepkg_hash_node_t*));
+    table->buckets = utility_secure_calloc(initial_size, sizeof(utility_hash_node_t*));
     if (!table->buckets) {
-        runepkg_util_error("Failed to allocate memory for hash table buckets.\n");
-        runepkg_secure_free((void**)&table, sizeof(runepkg_hash_table_t));
+        utility_util_error("Failed to allocate memory for hash table buckets.\n");
+        utility_secure_free((void**)&table, sizeof(utility_hash_table_t));
         return NULL;
     }
 
-    table->provides_buckets = utility_secure_calloc(initial_size, sizeof(runepkg_provides_node_t*));
+    table->provides_buckets = utility_secure_calloc(initial_size, sizeof(utility_provides_node_t*));
     if (!table->provides_buckets) {
-        runepkg_secure_free((void**)&table->buckets, initial_size * sizeof(runepkg_hash_node_t*));
-        runepkg_secure_free((void**)&table, sizeof(runepkg_hash_table_t));
+        utility_secure_free((void**)&table->buckets, initial_size * sizeof(utility_hash_node_t*));
+        utility_secure_free((void**)&table, sizeof(utility_hash_table_t));
         return NULL;
     }
 
@@ -160,9 +160,9 @@ runepkg_hash_table_t* runepkg_hash_create_table(size_t initial_size) {
     return table;
 }
 
-PkgInfo* runepkg_hash_search(runepkg_hash_table_t *table, const char *name) {
+PkgInfo* utility_hash_search(utility_hash_table_t *table, const char *name) {
     unsigned int index;
-    runepkg_hash_node_t *current;
+    utility_hash_node_t *current;
 
     if (!table || !name || name[0] == '\0') return NULL;
 
@@ -178,7 +178,7 @@ PkgInfo* runepkg_hash_search(runepkg_hash_table_t *table, const char *name) {
     return NULL;
 }
 
-static void add_to_provides_map(runepkg_hash_table_t *table, runepkg_hash_node_t *node) {
+static void add_to_provides_map(utility_hash_table_t *table, utility_hash_node_t *node) {
     char *provides_copy;
     char *token;
 
@@ -186,11 +186,11 @@ static void add_to_provides_map(runepkg_hash_table_t *table, runepkg_hash_node_t
     provides_copy = strdup(node->data.provides);
     token = strtok(provides_copy, ",");
     while (token) {
-        char *trimmed = runepkg_util_trim_whitespace(token);
+        char *trimmed = utility_util_trim_whitespace(token);
         size_t name_len = strcspn(trimmed, " (");
         char *vname = utility_secure_strndup(trimmed, name_len);
         unsigned int index = hash_function(vname, table->provides_size);
-        runepkg_provides_node_t *pnode = utility_secure_malloc(sizeof(runepkg_provides_node_t));
+        utility_provides_node_t *pnode = utility_secure_malloc(sizeof(utility_provides_node_t));
         pnode->virtual_name = vname;
         pnode->provider = node;
         pnode->next = table->provides_buckets[index];
@@ -200,7 +200,7 @@ static void add_to_provides_map(runepkg_hash_table_t *table, runepkg_hash_node_t
     free(provides_copy);
 }
 
-static void remove_from_provides_map(runepkg_hash_table_t *table, runepkg_hash_node_t *node) {
+static void remove_from_provides_map(utility_hash_table_t *table, utility_hash_node_t *node) {
     char *provides_copy;
     char *token;
 
@@ -208,12 +208,12 @@ static void remove_from_provides_map(runepkg_hash_table_t *table, runepkg_hash_n
     provides_copy = strdup(node->data.provides);
     token = strtok(provides_copy, ",");
     while (token) {
-        char *trimmed = runepkg_util_trim_whitespace(token);
+        char *trimmed = utility_util_trim_whitespace(token);
         size_t name_len = strcspn(trimmed, " (");
         char *vname = utility_secure_strndup(trimmed, name_len);
         unsigned int index = hash_function(vname, table->provides_size);
-        runepkg_provides_node_t *curr = table->provides_buckets[index];
-        runepkg_provides_node_t *prev = NULL;
+        utility_provides_node_t *curr = table->provides_buckets[index];
+        utility_provides_node_t *prev = NULL;
         while (curr) {
             if (strcmp(curr->virtual_name, vname) == 0 && curr->provider == node) {
                 if (prev) prev->next = curr->next;
@@ -228,9 +228,9 @@ static void remove_from_provides_map(runepkg_hash_table_t *table, runepkg_hash_n
     free(provides_copy);
 }
 
-static int resize_hash_table(runepkg_hash_table_t *table, size_t new_size);
+static int resize_hash_table(utility_hash_table_t *table, size_t new_size);
 
-static void cleanup_dummy_provides(runepkg_hash_table_t *table, const char *provider_name, const char *provides_str) {
+static void cleanup_dummy_provides(utility_hash_table_t *table, const char *provider_name, const char *provides_str) {
     char *provides_copy;
     char *token;
 
@@ -242,16 +242,16 @@ static void cleanup_dummy_provides(runepkg_hash_table_t *table, const char *prov
         size_t name_len;
         char *vname;
 
-        trimmed = runepkg_util_trim_whitespace(token);
+        trimmed = utility_util_trim_whitespace(token);
         name_len = strcspn(trimmed, " (");
         vname = utility_secure_strndup(trimmed, name_len);
 
         if (vname && vname[0] != '\0') {
             PkgInfo *info;
-            info = runepkg_hash_search(table, vname);
+            info = utility_hash_search(table, vname);
             /* Only remove if it's a dummy provided by this specific package */
             if (info && info->source_name && strcmp(info->source_name, provider_name) == 0) {
-                runepkg_hash_remove_package(table, vname);
+                utility_hash_remove_package(table, vname);
             }
         }
         if (vname) free(vname);
@@ -260,7 +260,7 @@ static void cleanup_dummy_provides(runepkg_hash_table_t *table, const char *prov
     free(provides_copy);
 }
 
-static void inject_dummy_provides(runepkg_hash_table_t *table, const PkgInfo *pkg_info) {
+static void inject_dummy_provides(utility_hash_table_t *table, const PkgInfo *pkg_info) {
     char *provides_copy;
     char *token;
 
@@ -268,16 +268,16 @@ static void inject_dummy_provides(runepkg_hash_table_t *table, const PkgInfo *pk
     provides_copy = strdup(pkg_info->provides);
     token = strtok(provides_copy, ",");
     while (token) {
-        char *trimmed = runepkg_util_trim_whitespace(token);
+        char *trimmed = utility_util_trim_whitespace(token);
         size_t name_len = strcspn(trimmed, " (");
         char *vname = utility_secure_strndup(trimmed, name_len);
 
         /* Only inject if it doesn't exist as a real package or dummy already */
-        if (vname && vname[0] != '\0' && !runepkg_hash_search(table, vname)) {
+        if (vname && vname[0] != '\0' && !utility_hash_search(table, vname)) {
             PkgInfo dummy;
             char desc_buf[256];
 
-            runepkg_pack_init_package_info(&dummy);
+            utility_pack_init_package_info(&dummy);
             dummy.package_name = strdup(vname);
             dummy.version = pkg_info->version ? strdup(pkg_info->version) : NULL;
 
@@ -289,8 +289,8 @@ static void inject_dummy_provides(runepkg_hash_table_t *table, const PkgInfo *pk
 
             dummy.provides = NULL; /* Avoid recursion */
 
-            runepkg_hash_add_package(table, &dummy);
-            runepkg_hash_free_package_info(&dummy);
+            utility_hash_add_package(table, &dummy);
+            utility_hash_free_package_info(&dummy);
         }
         if (vname) free(vname);
         token = strtok(NULL, ",");
@@ -298,30 +298,30 @@ static void inject_dummy_provides(runepkg_hash_table_t *table, const PkgInfo *pk
     free(provides_copy);
 }
 
-int runepkg_hash_add_package(runepkg_hash_table_t *table, const PkgInfo *pkg_info) {
-    runepkg_hash_node_t *new_node;
+int utility_hash_add_package(utility_hash_table_t *table, const PkgInfo *pkg_info) {
+    utility_hash_node_t *new_node;
     unsigned int index;
 
     if (!table || !pkg_info || !pkg_info->package_name) {
-        runepkg_util_error("Invalid parameters for hash table add operation.\n");
+        utility_util_error("Invalid parameters for hash table add operation.\n");
         return -1;
     }
 
     index = hash_function(pkg_info->package_name, table->size);
     {
-        runepkg_hash_node_t *curr = table->buckets[index];
+        utility_hash_node_t *curr = table->buckets[index];
         while (curr) {
             if (curr->data.package_name && strcmp(curr->data.package_name, pkg_info->package_name) == 0) {
-                if (curr->data.version && (!pkg_info->version || runepkg_util_compare_versions(pkg_info->version, curr->data.version) < 0)) {
-                    runepkg_util_log_verbose("Package '%s' in hash table already has version '%s' >= '%s', keeping existing.\n",
+                if (curr->data.version && (!pkg_info->version || utility_util_compare_versions(pkg_info->version, curr->data.version) < 0)) {
+                    utility_util_log_verbose("Package '%s' in hash table already has version '%s' >= '%s', keeping existing.\n",
                                              pkg_info->package_name, curr->data.version, pkg_info->version ? pkg_info->version : "(none)");
                     return 0;
                 }
 
-                runepkg_util_log_verbose("Package '%s' already exists in hash table, updating.\n", pkg_info->package_name);
+                utility_util_log_verbose("Package '%s' already exists in hash table, updating.\n", pkg_info->package_name);
 
                 remove_from_provides_map(table, curr);
-                runepkg_hash_free_package_info(&curr->data);
+                utility_hash_free_package_info(&curr->data);
 
                 curr->data.package_name = pkg_info->package_name ? utility_secure_strdup(pkg_info->package_name) : NULL;
                 curr->data.version = pkg_info->version ? utility_secure_strdup(pkg_info->version) : NULL;
@@ -356,8 +356,8 @@ int runepkg_hash_add_package(runepkg_hash_table_t *table, const PkgInfo *pkg_inf
 
                 if (pkg_info->file_list && pkg_info->file_count > 0) {
                     utility_error_t err = utility_validate_file_count(pkg_info->file_count);
-                    if (err != RUNEPKG_SUCCESS) {
-                        runepkg_util_error("Invalid file count: %s\n", utility_error_string(err));
+                    if (err != UTILITY_SUCCESS) {
+                        utility_util_error("Invalid file count: %s\n", utility_error_string(err));
                         curr->data.file_list = NULL;
                         curr->data.file_count = 0;
                     } else {
@@ -388,14 +388,14 @@ int runepkg_hash_add_package(runepkg_hash_table_t *table, const PkgInfo *pkg_inf
 
     if ((double)(table->count + 1) / table->size > GROW_LOAD_FACTOR_THRESHOLD) {
         if (resize_hash_table(table, table->size * 2) != 0) {
-            runepkg_util_error("Failed to resize hash table during add operation.\n");
+            utility_util_error("Failed to resize hash table during add operation.\n");
             return -1;
         }
     }
 
-    new_node = utility_secure_malloc(sizeof(runepkg_hash_node_t));
+    new_node = utility_secure_malloc(sizeof(utility_hash_node_t));
     if (!new_node) {
-        runepkg_util_error("Failed to allocate memory for new hash table node.\n");
+        utility_util_error("Failed to allocate memory for new hash table node.\n");
         return -1;
     }
 
@@ -434,8 +434,8 @@ int runepkg_hash_add_package(runepkg_hash_table_t *table, const PkgInfo *pkg_inf
 
     if (pkg_info->file_list && pkg_info->file_count > 0) {
         utility_error_t err = utility_validate_file_count(pkg_info->file_count);
-        if (err != RUNEPKG_SUCCESS) {
-            runepkg_util_error("Invalid file count: %s\n", utility_error_string(err));
+        if (err != UTILITY_SUCCESS) {
+            utility_util_error("Invalid file count: %s\n", utility_error_string(err));
             new_node->data.file_list = NULL;
             new_node->data.file_count = 0;
         } else {
@@ -465,15 +465,15 @@ int runepkg_hash_add_package(runepkg_hash_table_t *table, const PkgInfo *pkg_inf
     /* Aggressively inject dummies for provided virtual packages */
     if (pkg_info->provides) inject_dummy_provides(table, pkg_info);
 
-    runepkg_util_log_verbose("Package '%s' added to hash table.\n", pkg_info->package_name);
+    utility_util_log_verbose("Package '%s' added to hash table.\n", pkg_info->package_name);
     return 0;
 }
 
-static int resize_hash_table(runepkg_hash_table_t *table, size_t new_size) {
-    runepkg_hash_node_t **new_buckets;
-    runepkg_provides_node_t **new_provides;
-    runepkg_hash_node_t **old_buckets;
-    runepkg_provides_node_t **old_provides;
+static int resize_hash_table(utility_hash_table_t *table, size_t new_size) {
+    utility_hash_node_t **new_buckets;
+    utility_provides_node_t **new_provides;
+    utility_hash_node_t **old_buckets;
+    utility_provides_node_t **old_provides;
     size_t old_size;
     size_t i;
 
@@ -486,20 +486,20 @@ static int resize_hash_table(runepkg_hash_table_t *table, size_t new_size) {
 
     if (new_size == table->size) return 0;
 
-    new_buckets = utility_secure_calloc(new_size, sizeof(runepkg_hash_node_t*));
+    new_buckets = utility_secure_calloc(new_size, sizeof(utility_hash_node_t*));
     if (!new_buckets) {
-        runepkg_util_error("Failed to allocate memory for hash table resize.\n");
+        utility_util_error("Failed to allocate memory for hash table resize.\n");
         return -1;
     }
 
-    new_provides = utility_secure_calloc(new_size, sizeof(runepkg_provides_node_t*));
+    new_provides = utility_secure_calloc(new_size, sizeof(utility_provides_node_t*));
     if (!new_provides) {
         free(new_buckets);
-        runepkg_util_error("Failed to allocate memory for provides map resize.\n");
+        utility_util_error("Failed to allocate memory for provides map resize.\n");
         return -1;
     }
 
-    runepkg_util_log_verbose("Resizing hash table from %lu to %lu buckets\n", (unsigned long)table->size, (unsigned long)new_size);
+    utility_util_log_verbose("Resizing hash table from %lu to %lu buckets\n", (unsigned long)table->size, (unsigned long)new_size);
 
     old_buckets = table->buckets;
     old_provides = table->provides_buckets;
@@ -512,9 +512,9 @@ static int resize_hash_table(runepkg_hash_table_t *table, size_t new_size) {
     table->count = 0;
 
     for (i = 0; i < old_size; i++) {
-        runepkg_hash_node_t *current = old_buckets[i];
+        utility_hash_node_t *current = old_buckets[i];
         while (current) {
-            runepkg_hash_node_t *next = current->next;
+            utility_hash_node_t *next = current->next;
             unsigned int new_index = hash_function(current->data.package_name, new_size);
             current->next = table->buckets[new_index];
             table->buckets[new_index] = current;
@@ -525,9 +525,9 @@ static int resize_hash_table(runepkg_hash_table_t *table, size_t new_size) {
         }
 
         {
-            runepkg_provides_node_t *pcurr = old_provides[i];
+            utility_provides_node_t *pcurr = old_provides[i];
             while (pcurr) {
-                runepkg_provides_node_t *pnext = pcurr->next;
+                utility_provides_node_t *pnext = pcurr->next;
                 free(pcurr->virtual_name);
                 free(pcurr);
                 pcurr = pnext;
@@ -540,10 +540,10 @@ static int resize_hash_table(runepkg_hash_table_t *table, size_t new_size) {
     return 0;
 }
 
-void runepkg_hash_remove_package(runepkg_hash_table_t *table, const char *name) {
+void utility_hash_remove_package(utility_hash_table_t *table, const char *name) {
     unsigned int index;
-    runepkg_hash_node_t *current;
-    runepkg_hash_node_t *prev = NULL;
+    utility_hash_node_t *current;
+    utility_hash_node_t *prev = NULL;
     char *saved_provides = NULL;
     char *saved_name = NULL;
 
@@ -569,7 +569,7 @@ void runepkg_hash_remove_package(runepkg_hash_table_t *table, const char *name) 
 
         remove_from_provides_map(table, current);
 
-        runepkg_hash_free_package_info(&current->data);
+        utility_hash_free_package_info(&current->data);
         free(current);
         table->count--;
 
@@ -580,7 +580,7 @@ void runepkg_hash_remove_package(runepkg_hash_table_t *table, const char *name) 
         }
         free(saved_name);
 
-        runepkg_util_log_verbose("Package '%s' removed from hash table.\n", name);
+        utility_util_log_verbose("Package '%s' removed from hash table.\n", name);
 
         if (table->count > MIN_HASH_TABLE_SIZE && 
             (double)table->count / table->size < SHRINK_LOAD_FACTOR_THRESHOLD) {
@@ -589,34 +589,34 @@ void runepkg_hash_remove_package(runepkg_hash_table_t *table, const char *name) 
     }
 }
 
-void runepkg_hash_destroy_table(runepkg_hash_table_t *table) {
+void utility_hash_destroy_table(utility_hash_table_t *table) {
     if (!table) return;
 
-    runepkg_hash_clear_table(table);
+    utility_hash_clear_table(table);
     free(table->buckets);
     free(table->provides_buckets);
     free(table);
 }
 
-void runepkg_hash_clear_table(runepkg_hash_table_t *table) {
+void utility_hash_clear_table(utility_hash_table_t *table) {
     size_t i;
     if (!table) return;
 
     for (i = 0; i < table->size; i++) {
-        runepkg_hash_node_t *current = table->buckets[i];
+        utility_hash_node_t *current = table->buckets[i];
         while (current) {
-            runepkg_hash_node_t *temp = current;
+            utility_hash_node_t *temp = current;
             current = current->next;
-            runepkg_hash_free_package_info(&temp->data);
+            utility_hash_free_package_info(&temp->data);
             free(temp);
         }
         table->buckets[i] = NULL;
     }
 
     for (i = 0; i < table->provides_size; i++) {
-        runepkg_provides_node_t *pcurr = table->provides_buckets[i];
+        utility_provides_node_t *pcurr = table->provides_buckets[i];
         while (pcurr) {
-            runepkg_provides_node_t *pnext = pcurr->next;
+            utility_provides_node_t *pnext = pcurr->next;
             free(pcurr->virtual_name);
             free(pcurr);
             pcurr = pnext;
@@ -627,9 +627,9 @@ void runepkg_hash_clear_table(runepkg_hash_table_t *table) {
     table->count = 0;
 }
 
-int is_package_provided_by_table(runepkg_hash_table_t *table, const char *pkg_name) {
+int is_package_provided_by_table(utility_hash_table_t *table, const char *pkg_name) {
     unsigned int index;
-    runepkg_provides_node_t *curr;
+    utility_provides_node_t *curr;
     const char *dash;
 
     if (!table || !pkg_name) return 0;
@@ -654,7 +654,7 @@ int is_package_provided_by_table(runepkg_hash_table_t *table, const char *pkg_na
             curr = table->provides_buckets[i];
             while (curr) {
                 if (strncmp(curr->virtual_name, pkg_name, prefix_len) == 0) {
-                    runepkg_util_log_verbose("[hash] Aggressive sifting: satisfied %s via %s\n",
+                    utility_util_log_verbose("[hash] Aggressive sifting: satisfied %s via %s\n",
                                              pkg_name, curr->virtual_name);
                     return 1;
                 }
@@ -668,7 +668,7 @@ int is_package_provided_by_table(runepkg_hash_table_t *table, const char *pkg_na
 
 /* --- Display Functions --- */
 
-void runepkg_hash_print_package_info(const PkgInfo *pkg_info) {
+void utility_hash_print_package_info(const PkgInfo *pkg_info) {
     if (!pkg_info) {
         printf("No package information available in hash table.\n");
         return;
@@ -756,7 +756,7 @@ void runepkg_hash_print_package_info(const PkgInfo *pkg_info) {
     printf("\n");
 }
 
-void runepkg_hash_list_packages(runepkg_hash_table_t *table) {
+void utility_hash_list_packages(utility_hash_table_t *table) {
     int count = 0;
     size_t i;
     if (!table) {
@@ -768,7 +768,7 @@ void runepkg_hash_list_packages(runepkg_hash_table_t *table) {
     printf("======================\n");
     
     for (i = 0; i < table->size; i++) {
-        runepkg_hash_node_t *current = table->buckets[i];
+        utility_hash_node_t *current = table->buckets[i];
         while (current) {
             if (current->data.package_name) {
                 printf("%s\n", current->data.package_name);

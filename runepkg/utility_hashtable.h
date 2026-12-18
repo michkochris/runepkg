@@ -54,7 +54,7 @@ typedef struct PkgInfo {
     char *postinst;
     char *prerm;
     char *postrm;
-    bool md5_verified;
+    int md5_verified;
     char **file_list;
     int file_count;
     char *control_dir_path; /* Re-added: Path to the extracted 'control' directory. */
@@ -85,7 +85,7 @@ typedef struct utility_hash_table {
 } utility_hash_table_t;
 
 /* --- Global Variables --- */
-extern bool g_verbose_mode;
+extern int g_verbose_mode;
 extern utility_hash_table_t *utility_main_hash_table;
 
 /* --- Function Prototypes --- */
@@ -158,15 +158,15 @@ int is_package_provided_by_table(utility_hash_table_t *table, const char *pkg_na
  */
 void utility_hash_free_package_info(PkgInfo *pkg_info);
 
-#define runepkg_main_hash_table utility_main_hash_table
-#define runepkg_hash_create_table utility_hash_create_table
-#define runepkg_hash_search utility_hash_search
-#define runepkg_hash_add_package utility_hash_add_package
-#define runepkg_hash_remove_package utility_hash_remove_package
-#define runepkg_hash_destroy_table utility_hash_destroy_table
-#define runepkg_hash_clear_table utility_hash_clear_table
-#define runepkg_hash_print_package_info utility_hash_print_package_info
-#define runepkg_hash_list_packages utility_hash_list_packages
-#define runepkg_hash_free_package_info utility_hash_free_package_info
+#define utility_main_hash_table utility_main_hash_table
+#define utility_hash_create_table utility_hash_create_table
+#define utility_hash_search utility_hash_search
+#define utility_hash_add_package utility_hash_add_package
+#define utility_hash_remove_package utility_hash_remove_package
+#define utility_hash_destroy_table utility_hash_destroy_table
+#define utility_hash_clear_table utility_hash_clear_table
+#define utility_hash_print_package_info utility_hash_print_package_info
+#define utility_hash_list_packages utility_hash_list_packages
+#define utility_hash_free_package_info utility_hash_free_package_info
 
 #endif /* UTILITY_HASH_H */

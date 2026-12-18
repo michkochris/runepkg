@@ -76,7 +76,6 @@ typedef struct {
     int         strip_leading_dot;
 } utility_tar_opts_t;
 
-typedef utility_tar_opts_t runepkg_tar_opts_t;
 
 /* Single-pass streaming tar reader emitting normalized utility_entry_t descriptors. */
 utility_matter_status_t utility_submatter_iterate(

@@ -37,7 +37,7 @@ int omni_completion_query_bins(const char *prefix, utility_complete_cb cb, void 
 int omni_completion_query_paths(const char *partial, utility_complete_cb cb, void *ctx);
 void utility_completion_set_callback(utility_complete_cb cb, void *ctx, unsigned char kind);
 
-#define runepkg_completion_query_bins omni_completion_query_bins
-#define runepkg_completion_query_paths omni_completion_query_paths
+#define utility_completion_query_bins omni_completion_query_bins
+#define utility_completion_query_paths omni_completion_query_paths
 
 #endif /* OMNI_COMPLETION_H */

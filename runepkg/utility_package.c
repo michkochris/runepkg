@@ -32,7 +32,7 @@
 #endif
 
 /* External global variable for verbose logging */
-extern bool g_verbose_mode;
+extern int g_verbose_mode;
 
 /* --- Package Information Management --- */
 
@@ -69,7 +69,7 @@ void utility_pack_init_package_info(PkgInfo *pkg_info) {
     pkg_info->postinst = NULL;
     pkg_info->prerm = NULL;
     pkg_info->postrm = NULL;
-    pkg_info->md5_verified = false;
+    pkg_info->md5_verified = 0;
     pkg_info->control_dir_path = NULL;
     pkg_info->data_dir_path = NULL;
     pkg_info->extraction_workspace_path = NULL;

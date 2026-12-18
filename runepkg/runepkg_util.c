@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_util.c
+- Filename:    utility_util.c
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-04
 - Description: Core utility functions — string manipulation, path canonicalization, file I/O, and subprocess execution
@@ -11,18 +11,18 @@
 -
  ******************************************************************************/
 
-#include "runepkg_portable.h"
+#include "utility_portable.h"
 #include "runepkg_util.h"
-#include "runepkg_state.h"
-#include "runepkg_storage.h"
-#include "runepkg_config.h"
-#include "runepkg_defensive.h"
-#include "runepkg_cpp_ffi.h"
-#include "runepkg_exomatter.h"
-#include "runepkg_darkmatter.h"
-#include "runepkg_fluxmatter.h"
-#include "runepkg_submatter.h"
-#include "runepkg_rawmatter.h"
+#include "omni_state.h"
+#include "omni_storage.h"
+#include "omni_config.h"
+#include "utility_defensive.h"
+#include "utility_cpp_ffi.h"
+#include "utility_exomatter.h"
+#include "utility_darkmatter.h"
+#include "utility_fluxmatter.h"
+#include "utility_submatter.h"
+#include "utility_rawmatter.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,13 +48,13 @@
 #endif
 
 /* External global variable for verbose logging */
-extern bool g_verbose_mode;
+extern int g_verbose_mode;
 /* External global variable for debug logging */
-extern bool g_debug_mode;
+extern int g_debug_mode;
 
 /* --- Logging Functions --- */
 
-void runepkg_util_log_verbose(const char *format, ...) {
+void utility_util_log_verbose(const char *format, ...) {
     va_list args;
     if (!g_verbose_mode) return;
     
@@ -64,9 +64,9 @@ void runepkg_util_log_verbose(const char *format, ...) {
     va_end(args);
 }
 
-/* `runepkg_log_verbose` is mapped to `runepkg_util_log_verbose` via header macro. */
+/* `utility_log_verbose` is mapped to `utility_util_log_verbose` via header macro. */
 
-void runepkg_util_log_debug(const char *format, ...) {
+void utility_util_log_debug(const char *format, ...) {
     va_list args;
     if (!g_debug_mode) return;
     
@@ -76,7 +76,7 @@ void runepkg_util_log_debug(const char *format, ...) {
     va_end(args);
 }
 
-void runepkg_util_error(const char *format, ...) {
+void utility_util_error(const char *format, ...) {
     va_list args;
     va_start(args, format);
     fprintf(stderr, "ERROR: ");
@@ -84,7 +84,7 @@ void runepkg_util_error(const char *format, ...) {
     va_end(args);
 }
 
-void runepkg_util_security_blocked(const char *format, ...) {
+void utility_util_security_blocked(const char *format, ...) {
     va_list args;
     va_start(args, format);
     fprintf(stderr, "SECURITY: Blocked ");
@@ -94,28 +94,28 @@ void runepkg_util_security_blocked(const char *format, ...) {
 
 /* --- Memory Management --- */
 
-void runepkg_util_free_and_null(char **ptr) {
+void utility_util_free_and_null(char **ptr) {
     if (ptr != NULL && *ptr != NULL) {
         free(*ptr);
         *ptr = NULL;
     }
 }
 
-#include "runepkg_truematter.h"
+#include "utility_truematter.h"
 
 typedef struct {
     char ***deps;
     int *count;
 } elf_deps_ctx_t;
 
-static runepkg_matter_status_t elf_needed_cb(const char *libname, void *user_ctx) {
+static utility_matter_status_t elf_needed_cb(const char *libname, void *user_ctx) {
     elf_deps_ctx_t *ctx = (elf_deps_ctx_t *)user_ctx;
     *ctx->deps = (char **)realloc(*ctx->deps, sizeof(char *) * (*ctx->count + 1));
     (*ctx->deps)[(*ctx->count)++] = strdup(libname);
-    return RUNEPKG_MATTER_OK;
+    return UTILITY_MATTER_OK;
 }
 
-int runepkg_util_get_elf_dependencies(const char *elf_path, const char *readelf_bin, char ***out_deps, int *out_count) {
+int utility_util_get_elf_dependencies(const char *elf_path, const char *readelf_bin, char ***out_deps, int *out_count) {
     elf_deps_ctx_t ctx;
     (void)readelf_bin; /* Ignored, strictly parsing via C89 now */
 
@@ -126,14 +126,14 @@ int runepkg_util_get_elf_dependencies(const char *elf_path, const char *readelf_
     ctx.deps = out_deps;
     ctx.count = out_count;
 
-    if (utility_truematter_elf_get_needed(elf_path, elf_needed_cb, &ctx) != RUNEPKG_MATTER_OK) {
+    if (utility_truematter_elf_get_needed(elf_path, elf_needed_cb, &ctx) != UTILITY_MATTER_OK) {
         return -1;
     }
 
     return 0;
 }
 
-char *runepkg_util_trim_whitespace(char *str) {
+char *utility_util_trim_whitespace(char *str) {
     char *end;
     if (str == NULL) return NULL;
 
@@ -150,7 +150,7 @@ char *runepkg_util_trim_whitespace(char *str) {
     return str;
 }
 
-char *runepkg_util_safe_strncpy(char *dest, const char *src, size_t n) {
+char *utility_util_safe_strncpy(char *dest, const char *src, size_t n) {
     size_t src_len;
     size_t copy_len;
     if (!dest || !src || n == 0) {
@@ -163,7 +163,7 @@ char *runepkg_util_safe_strncpy(char *dest, const char *src, size_t n) {
     return dest;
 }
 
-char *runepkg_util_concat_path(const char *dir, const char *file) {
+char *utility_util_concat_path(const char *dir, const char *file) {
     return utility_secure_path_concat(dir, file);
 }
 
@@ -226,7 +226,7 @@ static void parse_version(const char *version, long *epoch, char *upstream, char
     char *dash;
 
     *epoch = 0;
-    runepkg_secure_strcpy(upstream, 256, version ? version : "");
+    utility_defensive_secure_strcpy(upstream, 256, version ? version : "");
     revision[0] = '\0';
 
     colon = strchr(upstream, ':');
@@ -247,12 +247,12 @@ static void parse_version(const char *version, long *epoch, char *upstream, char
 
     dash = strrchr(upstream, '-');
     if (dash) {
-        runepkg_secure_strcpy(revision, 256, dash + 1);
+        utility_defensive_secure_strcpy(revision, 256, dash + 1);
         *dash = '\0';
     }
 }
 
-int runepkg_util_compare_versions(const char *v1, const char *v2) {
+int utility_util_compare_versions(const char *v1, const char *v2) {
     long epoch1, epoch2;
     char up1[256], up2[256], rev1[256], rev2[256];
     int cmp;
@@ -274,7 +274,7 @@ int runepkg_util_compare_versions(const char *v1, const char *v2) {
 
 /* --- Dependency Parsing (C89) --- */
 
-void runepkg_util_free_dependency(Dependency *dep) {
+void utility_util_free_dependency(Dependency *dep) {
     if (!dep) return;
     free(dep->package);
     free(dep->qualifier);
@@ -284,7 +284,7 @@ void runepkg_util_free_dependency(Dependency *dep) {
     dep->constraint = NULL;
 }
 
-int runepkg_util_check_version_constraint(const char *installed_version, const char *constraint) {
+int utility_util_check_version_constraint(const char *installed_version, const char *constraint) {
     char *cons;
     char *cons_trim;
     size_t op_len;
@@ -298,7 +298,7 @@ int runepkg_util_check_version_constraint(const char *installed_version, const c
 
     cons = strdup(constraint);
     if (!cons) return -1;
-    cons_trim = runepkg_util_trim_whitespace(cons);
+    cons_trim = utility_util_trim_whitespace(cons);
 
     /* Strip enclosing parentheses if present e.g. "(<< 2.23.52)" */
     if (cons_trim[0] == '(') {
@@ -308,7 +308,7 @@ int runepkg_util_check_version_constraint(const char *installed_version, const c
         if (tlen > 0 && cons_trim[tlen - 1] == ')') {
             cons_trim[tlen - 1] = '\0';
         }
-        cons_trim = runepkg_util_trim_whitespace(cons_trim);
+        cons_trim = utility_util_trim_whitespace(cons_trim);
     }
 
     op_len = strcspn(cons_trim, " 0123456789");
@@ -325,10 +325,10 @@ int runepkg_util_check_version_constraint(const char *installed_version, const c
         free(cons);
         return -1;
     }
-    runepkg_secure_strcpy(ver, sizeof(ver), cons_trim + op_len);
-    ver_trim = runepkg_util_trim_whitespace(ver);
+    utility_defensive_secure_strcpy(ver, sizeof(ver), cons_trim + op_len);
+    ver_trim = utility_util_trim_whitespace(ver);
 
-    cmp = runepkg_util_compare_versions(installed_version, ver_trim);
+    cmp = utility_util_compare_versions(installed_version, ver_trim);
 
     if (strcmp(op, ">=") == 0) result = (cmp >= 0);
     else if (strcmp(op, "<=") == 0) result = (cmp <= 0);
@@ -338,7 +338,7 @@ int runepkg_util_check_version_constraint(const char *installed_version, const c
     else if (strcmp(op, "<") == 0 || strcmp(op, "<<") == 0) result = (cmp < 0);
     else result = -1;
 
-    runepkg_util_log_debug("check_version_constraint(installed='%s', constraint='%s') -> op='%s' ver='%s' cmp=%d result=%d\n",
+    utility_util_log_debug("check_version_constraint(installed='%s', constraint='%s') -> op='%s' ver='%s' cmp=%d result=%d\n",
         installed_version, cons_trim, op, ver_trim, cmp, result);
 
     free(cons);
@@ -390,7 +390,7 @@ Dependency **parse_depends_with_constraints(const char *depends) {
         if (!result[i]) {
             int j;
             for (j = 0; j < i; j++) {
-                runepkg_util_free_dependency(result[j]);
+                utility_util_free_dependency(result[j]);
                 free(result[j]);
             }
             free(result);
@@ -409,17 +409,17 @@ Dependency **parse_depends_with_constraints(const char *depends) {
             close = strchr(paren + 1, ')');
             if (close) *close = '\0';
 
-            pkg_part = runepkg_util_trim_whitespace(token);
+            pkg_part = utility_util_trim_whitespace(token);
             extra = strpbrk(pkg_part, "[<");
             if (extra) *extra = '\0';
 
             colon = strchr(pkg_part, ':');
             if (colon) {
                 *colon = '\0';
-                qual_part = runepkg_util_trim_whitespace(colon + 1);
+                qual_part = utility_util_trim_whitespace(colon + 1);
             }
 
-            result[i]->package = strdup(runepkg_util_trim_whitespace(pkg_part));
+            result[i]->package = strdup(utility_util_trim_whitespace(pkg_part));
             result[i]->qualifier = (qual_part && *qual_part) ? strdup(qual_part) : NULL;
 
             inner = paren + 1;
@@ -431,17 +431,17 @@ Dependency **parse_depends_with_constraints(const char *depends) {
             }
             result[i]->constraint = strdup(inner);
         } else {
-            pkg_part = runepkg_util_trim_whitespace(token);
+            pkg_part = utility_util_trim_whitespace(token);
             extra = strpbrk(pkg_part, "[<");
             if (extra) *extra = '\0';
 
             colon = strchr(pkg_part, ':');
             if (colon) {
                 *colon = '\0';
-                qual_part = runepkg_util_trim_whitespace(colon + 1);
+                qual_part = utility_util_trim_whitespace(colon + 1);
             }
 
-            result[i]->package = strdup(runepkg_util_trim_whitespace(pkg_part));
+            result[i]->package = strdup(utility_util_trim_whitespace(pkg_part));
             result[i]->qualifier = (qual_part && *qual_part) ? strdup(qual_part) : NULL;
             result[i]->constraint = NULL;
         }
@@ -450,7 +450,7 @@ Dependency **parse_depends_with_constraints(const char *depends) {
             (paren && !result[i]->constraint)) {
             int j;
             for (j = 0; j <= i; j++) {
-                runepkg_util_free_dependency(result[j]);
+                utility_util_free_dependency(result[j]);
                 free(result[j]);
             }
             free(result);
@@ -516,7 +516,7 @@ static int normalize_path_segments(const char *input, char *out, size_t out_sz) 
     return 0;
 }
 
-int runepkg_util_is_path_under_dir(const char *path, const char *dir) {
+int utility_util_is_path_under_dir(const char *path, const char *dir) {
     char resolved_dir[PATH_MAX];
     char target_path[PATH_MAX * 2];
     char work_path[PATH_MAX * 2];
@@ -529,7 +529,7 @@ int runepkg_util_is_path_under_dir(const char *path, const char *dir) {
 
     if (!path || !dir) return -1;
 
-    runepkg_util_create_dir_recursive(dir, 0755);
+    utility_util_create_dir_recursive(dir, 0755);
 
     real_dir = realpath(dir, NULL);
     if (!real_dir) return 0;
@@ -598,11 +598,11 @@ int runepkg_util_is_path_under_dir(const char *path, const char *dir) {
 
 /* --- File System Operations --- */
 
-int runepkg_util_file_exists(const char *filepath) {
+int utility_util_file_exists(const char *filepath) {
     return (access(filepath, F_OK) == 0);
 }
 
-int runepkg_util_is_directory(const char *path) {
+int utility_util_is_directory(const char *path) {
     struct stat st;
     if (stat(path, &st) == 0) {
         return S_ISDIR(st.st_mode);
@@ -610,10 +610,10 @@ int runepkg_util_is_directory(const char *path) {
     return 0;
 }
 
-int runepkg_util_is_dir_empty(const char *path) {
+int utility_util_is_dir_empty(const char *path) {
     DIR *dir;
     struct dirent *entry;
-    if (!path || !runepkg_util_is_directory(path)) return 1;
+    if (!path || !utility_util_is_directory(path)) return 1;
     dir = opendir(path);
     if (!dir) return 1;
     while ((entry = readdir(dir)) != NULL) {
@@ -626,14 +626,14 @@ int runepkg_util_is_dir_empty(const char *path) {
     return 1;
 }
 
-int runepkg_util_create_dir_recursive(const char *path, mode_t mode) {
+int utility_util_create_dir_recursive(const char *path, mode_t mode) {
     char *temp_path = NULL;
     char *p = NULL;
     size_t len;
     int ret = 0;
 
     if (!path) {
-        runepkg_util_log_debug("create_dir_recursive: NULL path provided.\n");
+        utility_util_log_debug("create_dir_recursive: NULL path provided.\n");
         return -1;
     }
 
@@ -674,7 +674,7 @@ int runepkg_util_create_dir_recursive(const char *path, mode_t mode) {
                     }
                 }
             }
-            runepkg_util_log_debug("Created directory: %s\n", temp_path);
+            utility_util_log_debug("Created directory: %s\n", temp_path);
             *p = '/';
         }
     }
@@ -698,7 +698,7 @@ int runepkg_util_create_dir_recursive(const char *path, mode_t mode) {
     return ret;
 }
 
-char *runepkg_util_read_file_content(const char *filepath, size_t *len) {
+char *utility_util_read_file_content(const char *filepath, size_t *len) {
     FILE *f = fopen(filepath, "rb");
     long file_size_long;
     size_t file_size;
@@ -723,7 +723,7 @@ char *runepkg_util_read_file_content(const char *filepath, size_t *len) {
 
     buffer = (char *)malloc(file_size + 1);
     if (!buffer) {
-        runepkg_util_error("Memory allocation failed for file content\n");
+        utility_util_error("Memory allocation failed for file content\n");
         fclose(f);
         if (len) *len = 0;
         return NULL;
@@ -731,7 +731,7 @@ char *runepkg_util_read_file_content(const char *filepath, size_t *len) {
 
     bytes_read = fread(buffer, 1, file_size, f);
     if (bytes_read != file_size) {
-        runepkg_util_log_verbose("Warning: Mismatch in expected vs. actual bytes read for %s\n", filepath);
+        utility_util_log_verbose("Warning: Mismatch in expected vs. actual bytes read for %s\n", filepath);
     }
     buffer[bytes_read] = '\0';
 
@@ -740,7 +740,7 @@ char *runepkg_util_read_file_content(const char *filepath, size_t *len) {
     return buffer;
 }
 
-int runepkg_util_copy_file(const char *source_path, const char *destination_path) {
+int utility_util_copy_file(const char *source_path, const char *destination_path) {
     FILE *src, *dest;
     char buffer[65536];
     size_t bytes;
@@ -796,7 +796,7 @@ int runepkg_util_copy_file(const char *source_path, const char *destination_path
     return ret;
 }
 
-int runepkg_util_copy_dir_recursive(const char *src_dir, const char *dst_dir) {
+int utility_util_copy_dir_recursive(const char *src_dir, const char *dst_dir) {
     DIR *dp;
     struct dirent *entry;
     struct stat st;
@@ -805,11 +805,11 @@ int runepkg_util_copy_dir_recursive(const char *src_dir, const char *dst_dir) {
 
     dp = opendir(src_dir);
     if (!dp) {
-        runepkg_util_error("Could not open source directory for copying: %s\n", src_dir);
+        utility_util_error("Could not open source directory for copying: %s\n", src_dir);
         return -1;
     }
 
-    if (runepkg_util_create_dir_recursive(dst_dir, 0755) != 0) {
+    if (utility_util_create_dir_recursive(dst_dir, 0755) != 0) {
         closedir(dp);
         return -1;
     }
@@ -822,26 +822,26 @@ int runepkg_util_copy_dir_recursive(const char *src_dir, const char *dst_dir) {
             continue;
         }
 
-        src_path = runepkg_util_concat_path(src_dir, entry->d_name);
-        dst_path = runepkg_util_concat_path(dst_dir, entry->d_name);
+        src_path = utility_util_concat_path(src_dir, entry->d_name);
+        dst_path = utility_util_concat_path(dst_dir, entry->d_name);
 
         if (!src_path || !dst_path) {
-            runepkg_util_free_and_null(&src_path);
-            runepkg_util_free_and_null(&dst_path);
+            utility_util_free_and_null(&src_path);
+            utility_util_free_and_null(&dst_path);
             closedir(dp);
             return -1;
         }
 
         if (lstat(src_path, &st) != 0) {
-            runepkg_util_free_and_null(&src_path);
-            runepkg_util_free_and_null(&dst_path);
+            utility_util_free_and_null(&src_path);
+            utility_util_free_and_null(&dst_path);
             continue;
         }
 
         if (S_ISDIR(st.st_mode)) {
-            if (runepkg_util_copy_dir_recursive(src_path, dst_path) != 0) {
-                runepkg_util_free_and_null(&src_path);
-                runepkg_util_free_and_null(&dst_path);
+            if (utility_util_copy_dir_recursive(src_path, dst_path) != 0) {
+                utility_util_free_and_null(&src_path);
+                utility_util_free_and_null(&dst_path);
                 closedir(dp);
                 return -1;
             }
@@ -856,11 +856,11 @@ int runepkg_util_copy_dir_recursive(const char *src_dir, const char *dst_dir) {
                 }
             }
         } else if (S_ISREG(st.st_mode)) {
-            runepkg_util_copy_file(src_path, dst_path);
+            utility_util_copy_file(src_path, dst_path);
         }
 
-        runepkg_util_free_and_null(&src_path);
-        runepkg_util_free_and_null(&dst_path);
+        utility_util_free_and_null(&src_path);
+        utility_util_free_and_null(&dst_path);
     }
 
     closedir(dp);
@@ -869,7 +869,7 @@ int runepkg_util_copy_dir_recursive(const char *src_dir, const char *dst_dir) {
 
 /* --- Configuration File Operations --- */
 
-char *runepkg_util_expand_vars(const char *input) {
+char *utility_util_expand_vars(const char *input) {
     char *result;
     const char *p = input;
     size_t res_size = 1024;
@@ -941,19 +941,19 @@ char *runepkg_util_expand_vars(const char *input) {
     return result;
 }
 
-char *runepkg_util_get_config_value(const char *filepath, const char *key, char separator) {
+char *utility_util_get_config_value(const char *filepath, const char *key, char separator) {
     FILE *file = fopen(filepath, "r");
     char line[PATH_MAX * 2];
     char *value = NULL;
     size_t key_len = strlen(key);
 
     if (file == NULL) {
-        runepkg_util_log_debug("Failed to open config file '%s'. Error: %s\n", filepath, strerror(errno));
+        utility_util_log_debug("Failed to open config file '%s'. Error: %s\n", filepath, strerror(errno));
         return NULL;
     }
 
     while (fgets(line, sizeof(line), file) != NULL) {
-        char *trimmed_line = runepkg_util_trim_whitespace(line);
+        char *trimmed_line = utility_util_trim_whitespace(line);
         char *potential_separator;
         char *start_of_value;
         char *raw_value;
@@ -986,7 +986,7 @@ char *runepkg_util_get_config_value(const char *filepath, const char *key, char 
             break;
         }
 
-        trimmed_value = runepkg_util_trim_whitespace(raw_value);
+        trimmed_value = utility_util_trim_whitespace(raw_value);
 
         if (trimmed_value[0] == '~' && (trimmed_value[1] == '/' || trimmed_value[1] == '\0')) {
             char *home_dir = getenv("HOME");
@@ -1011,7 +1011,7 @@ char *runepkg_util_get_config_value(const char *filepath, const char *key, char 
 
         /* Perform variable expansion (${VAR}, ${pwd}) on the value */
         if (value) {
-            char *expanded = runepkg_util_expand_vars(value);
+            char *expanded = utility_util_expand_vars(value);
             if (expanded) {
                 free(value);
                 value = expanded;
@@ -1022,14 +1022,14 @@ char *runepkg_util_get_config_value(const char *filepath, const char *key, char 
 
     fclose(file);
     if (value) {
-        runepkg_util_log_debug("Collected config '%s' = '%s' from '%s'\n", key, value, filepath);
+        utility_util_log_debug("Collected config '%s' = '%s' from '%s'\n", key, value, filepath);
     } else {
-        runepkg_util_log_debug("No config value for '%s' in '%s'\n", key, filepath);
+        utility_util_log_debug("No config value for '%s' in '%s'\n", key, filepath);
     }
     return value;
 }
 
-bool runepkg_util_parse_yes_no(const char *s, bool default_val) {
+int utility_util_parse_yes_no(const char *s, int default_val) {
     char buf[32];
     size_t j = 0;
     size_t i;
@@ -1041,30 +1041,30 @@ bool runepkg_util_parse_yes_no(const char *s, bool default_val) {
         buf[j++] = (char)tolower((unsigned char)s[i]);
     buf[j] = '\0';
 
-    if (strcmp(buf, "yes") == 0 || strcmp(buf, "true") == 0 || strcmp(buf, "1") == 0 || strcmp(buf, "on") == 0)
-        return true;
-    if (strcmp(buf, "no") == 0 || strcmp(buf, "false") == 0 || strcmp(buf, "0") == 0 || strcmp(buf, "off") == 0)
-        return false;
+    if (strcmp(buf, "yes") == 0 || strcmp(buf, "1") == 0 || strcmp(buf, "1") == 0 || strcmp(buf, "on") == 0)
+        return 1;
+    if (strcmp(buf, "no") == 0 || strcmp(buf, "0") == 0 || strcmp(buf, "0") == 0 || strcmp(buf, "off") == 0)
+        return 0;
     return default_val;
 }
 
-bool runepkg_util_confirm(const char *prompt) {
+int utility_util_confirm(const char *prompt) {
     char resp[16];
     if (g_auto_confirm_deps) {
         printf("%s [y/N] \033[1;33my (auto)\033[0m\n", prompt);
-        return true;
+        return 1;
     }
     printf("%s [y/N] ", prompt);
     fflush(stdout);
     if (fgets(resp, sizeof(resp), stdin) && (resp[0] == 'y' || resp[0] == 'Y')) {
-        return true;
+        return 1;
     }
-    return false;
+    return 0;
 }
 
 /* --- Command Execution --- */
 
-float runepkg_util_get_load_factor(void) {
+float utility_util_get_load_factor(void) {
     double load1 = 0.0;
     long num_cores = sysconf(_SC_NPROCESSORS_ONLN);
     FILE *fp;
@@ -1167,23 +1167,23 @@ static void prepare_execution_environment(void) {
     }
 }
 
-int runepkg_util_execute_command(const char *command_path, char *const argv[]) {
+int utility_util_execute_command(const char *command_path, char *const argv[]) {
     float max_load = 0.85f;
     pid_t pid;
 
     /* Load Factor Governor */
     while (1) {
-        float current_load = runepkg_util_get_load_factor();
+        float current_load = utility_util_get_load_factor();
         if (current_load < 0 || current_load < max_load) break;
 
-        runepkg_util_log_verbose("System load too high (%.2f > %.2f). Throttling...\n", current_load, max_load);
+        utility_util_log_verbose("System load too high (%.2f > %.2f). Throttling...\n", current_load, max_load);
         sleep(5);
     }
 
     /* Cross-compilation environment sanitization */
     prepare_execution_environment();
 
-    runepkg_util_log_debug("Executing command: %s\n", command_path);
+    utility_util_log_debug("Executing command: %s\n", command_path);
     pid = fork();
 
     if (pid == -1) {
@@ -1201,15 +1201,15 @@ int runepkg_util_execute_command(const char *command_path, char *const argv[]) {
         }
         if (WIFEXITED(status)) {
             if (WEXITSTATUS(status) == 0) {
-                runepkg_util_log_debug("Command '%s' succeeded.\n", command_path);
+                utility_util_log_debug("Command '%s' succeeded.\n", command_path);
                 return 0;
             } else {
-                runepkg_util_error("Command exited with non-zero status: %d\n", WEXITSTATUS(status));
+                utility_util_error("Command exited with non-zero status: %d\n", WEXITSTATUS(status));
                 fprintf(stderr, "  Command: %s\n", command_path);
                 return WEXITSTATUS(status);
             }
         } else if (WIFSIGNALED(status)) {
-            runepkg_util_error("Command terminated by signal: %d\n", WTERMSIG(status));
+            utility_util_error("Command terminated by signal: %d\n", WTERMSIG(status));
             fprintf(stderr, "  Command: %s\n", command_path);
             return -1;
         }
@@ -1217,7 +1217,7 @@ int runepkg_util_execute_command(const char *command_path, char *const argv[]) {
     return -1;
 }
 
-int runepkg_util_execute_command_to_file(const char *command_path, char *const argv[], const char *log_path) {
+int utility_util_execute_command_to_file(const char *command_path, char *const argv[], const char *log_path) {
     pid_t pid;
     float max_load = 0.85f;
     time_t start_time;
@@ -1225,9 +1225,9 @@ int runepkg_util_execute_command_to_file(const char *command_path, char *const a
 
     /* Initial Load Check */
     while (1) {
-        float current_load = runepkg_util_get_load_factor();
+        float current_load = utility_util_get_load_factor();
         if (current_load < 0 || current_load < max_load) break;
-        runepkg_util_log_verbose("System load too high (%.2f > %.2f). Throttling...\n", current_load, max_load);
+        utility_util_log_verbose("System load too high (%.2f > %.2f). Throttling...\n", current_load, max_load);
         sleep(5);
     }
 
@@ -1255,7 +1255,7 @@ int runepkg_util_execute_command_to_file(const char *command_path, char *const a
         /* Monitor Loop with Load Factor Governor (SIGSTOP/SIGCONT throttling) */
         int is_paused = 0;
         while (waitpid(pid, &status, WNOHANG) == 0) {
-            float current_load = runepkg_util_get_load_factor();
+            float current_load = utility_util_get_load_factor();
             int elapsed = (int)(time(NULL) - start_time);
 
             if (current_load > 0.85f && !is_paused) {
@@ -1288,11 +1288,11 @@ int runepkg_util_execute_command_to_file(const char *command_path, char *const a
     return -1;
 }
 
-int runepkg_util_execute_command_telemetry(const char *command_path, char *const argv[], const char *log_path) {
-    return runepkg_util_execute_command_to_file(command_path, argv, log_path);
+int utility_util_execute_command_telemetry(const char *command_path, char *const argv[], const char *log_path) {
+    return utility_util_execute_command_to_file(command_path, argv, log_path);
 }
 
-int runepkg_util_execute_command_sandbox(const char *command_path, char *const argv[]) {
+int utility_util_execute_command_sandbox(const char *command_path, char *const argv[]) {
     pid_t pid;
     (void)command_path;
     prepare_execution_environment();
@@ -1300,7 +1300,7 @@ int runepkg_util_execute_command_sandbox(const char *command_path, char *const a
     if (pid == -1) return -1;
     else if (pid == 0) {
 #ifdef ENABLE_CPP_FFI
-        if (runepkg_security_is_root()) runepkg_security_drop_privileges_for_worker("_apt");
+        if (utility_security_is_root()) utility_security_drop_privileges_for_worker("_apt");
 #endif
         execvp(argv[0], argv);
         _exit(1);
@@ -1311,7 +1311,7 @@ int runepkg_util_execute_command_sandbox(const char *command_path, char *const a
     }
 }
 
-int runepkg_util_execute_command_sandbox_to_file(const char *command_path, char *const argv[], const char *log_path) {
+int utility_util_execute_command_sandbox_to_file(const char *command_path, char *const argv[], const char *log_path) {
     pid_t pid;
     (void)command_path;
     prepare_execution_environment();
@@ -1320,7 +1320,7 @@ int runepkg_util_execute_command_sandbox_to_file(const char *command_path, char 
     else if (pid == 0) {
         int fd;
 #ifdef ENABLE_CPP_FFI
-        if (runepkg_security_is_root()) runepkg_security_drop_privileges_for_worker("_apt");
+        if (utility_security_is_root()) utility_security_drop_privileges_for_worker("_apt");
 #endif
         fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
         if (fd != -1) { dup2(fd, STDOUT_FILENO); dup2(fd, STDERR_FILENO); close(fd); }
@@ -1333,9 +1333,9 @@ int runepkg_util_execute_command_sandbox_to_file(const char *command_path, char 
     }
 }
 
-int runepkg_util_execute_command_silent(const char *command_path, char *const argv[]) {
+int utility_util_execute_command_silent(const char *command_path, char *const argv[]) {
     pid_t pid;
-    runepkg_util_log_debug("Executing silent command: %s\n", command_path);
+    utility_util_log_debug("Executing silent command: %s\n", command_path);
     pid = fork();
 
     if (pid == -1) {
@@ -1366,7 +1366,7 @@ int runepkg_util_execute_command_silent(const char *command_path, char *const ar
 
 /* --- .deb Package Operations --- */
 
-int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_dir) {
+int utility_util_extract_deb_complete(const char *deb_path, const char *extract_dir) {
     char *control_extract_dir;
     char *data_extract_dir;
 #ifdef ENABLE_CPP_FFI
@@ -1374,44 +1374,44 @@ int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_
 #endif
 
     if (!deb_path || !extract_dir) {
-        runepkg_util_error("extract_deb_complete: NULL deb_path or extract_dir.\n");
+        utility_util_error("extract_deb_complete: NULL deb_path or extract_dir.\n");
         return -1;
     }
 
 #ifdef ENABLE_CPP_FFI
-    if (!runepkg_security_sanitize_path(extract_dir, ".", sanitized_extract, sizeof(sanitized_extract))) {
-        runepkg_util_security_blocked("Top-level extraction directory fails security path sanitization: %s\n", extract_dir);
+    if (!utility_security_sanitize_path(extract_dir, ".", sanitized_extract, sizeof(sanitized_extract))) {
+        utility_util_security_blocked("Top-level extraction directory fails security path sanitization: %s\n", extract_dir);
         return -1;
     }
-    runepkg_security_apply_rlimits((size_t)2048 * 1024 * 1024, 1024);
+    utility_security_apply_rlimits((size_t)2048 * 1024 * 1024, 1024);
 #endif
 
-    runepkg_util_log_verbose("Starting complete .deb extraction of '%s' to '%s'\n", deb_path, extract_dir);
+    utility_util_log_verbose("Starting complete .deb extraction of '%s' to '%s'\n", deb_path, extract_dir);
 
-    runepkg_util_create_dir_recursive(extract_dir, 0777);
+    utility_util_create_dir_recursive(extract_dir, 0777);
     chmod(extract_dir, 0777);
 
-    if (!runepkg_util_file_exists(deb_path)) {
-        runepkg_util_error(".deb file not found: %s\n", deb_path);
+    if (!utility_util_file_exists(deb_path)) {
+        utility_util_error(".deb file not found: %s\n", deb_path);
         return -1;
     }
 
-    control_extract_dir = runepkg_util_concat_path(extract_dir, "control");
-    data_extract_dir = runepkg_util_concat_path(extract_dir, "data");
+    control_extract_dir = utility_util_concat_path(extract_dir, "control");
+    data_extract_dir = utility_util_concat_path(extract_dir, "data");
 
     if (!control_extract_dir || !data_extract_dir) {
-        runepkg_util_error("Failed to create extraction directory paths.\n");
-        runepkg_util_free_and_null(&control_extract_dir);
-        runepkg_util_free_and_null(&data_extract_dir);
+        utility_util_error("Failed to create extraction directory paths.\n");
+        utility_util_free_and_null(&control_extract_dir);
+        utility_util_free_and_null(&data_extract_dir);
         return -1;
     }
 
-    runepkg_util_create_dir_recursive(control_extract_dir, 0777);
-    runepkg_util_create_dir_recursive(data_extract_dir, 0777);
+    utility_util_create_dir_recursive(control_extract_dir, 0777);
+    utility_util_create_dir_recursive(data_extract_dir, 0777);
 
     {
         utility_deb_extract_opts_t opts;
-        runepkg_matter_status_t st;
+        utility_matter_status_t st;
         memset(&opts, 0, sizeof(opts));
         opts.sysroot         = extract_dir;
         opts.control_out_dir = control_extract_dir;
@@ -1419,25 +1419,25 @@ int runepkg_util_extract_deb_complete(const char *deb_path, const char *extract_
         opts.max_total_bytes = (uint64_t)1024U * 1024U * 1024U; /* 1 GiB bomb guard */
 
         st = utility_exomatter_extract_deb(deb_path, &opts);
-        if (st != RUNEPKG_MATTER_OK) {
-            runepkg_util_error("Failed to extract .deb via runepkg_exomatter: %s\n", utility_matter_strerror(st));
-            runepkg_util_free_and_null(&control_extract_dir);
-            runepkg_util_free_and_null(&data_extract_dir);
+        if (st != UTILITY_MATTER_OK) {
+            utility_util_error("Failed to extract .deb via utility_exomatter: %s\n", utility_matter_strerror(st));
+            utility_util_free_and_null(&control_extract_dir);
+            utility_util_free_and_null(&data_extract_dir);
             return -1;
         }
     }
 
-    runepkg_util_free_and_null(&control_extract_dir);
-    runepkg_util_free_and_null(&data_extract_dir);
+    utility_util_free_and_null(&control_extract_dir);
+    utility_util_free_and_null(&data_extract_dir);
 
-    runepkg_util_log_verbose("Complete .deb extraction finished successfully.\n");
-    runepkg_util_log_verbose("Control files extracted to: %s/control/\n", extract_dir);
-    runepkg_util_log_verbose("Data files extracted to: %s/data/\n", extract_dir);
+    utility_util_log_verbose("Complete .deb extraction finished successfully.\n");
+    utility_util_log_verbose("Control files extracted to: %s/control/\n", extract_dir);
+    utility_util_log_verbose("Data files extracted to: %s/data/\n", extract_dir);
 
     return 0;
 }
 
-static runepkg_matter_status_t create_tar_compressed(
+static utility_matter_status_t create_tar_compressed(
     const char       *src_dir,
     const char       *out_archive_path,
     utility_format_t  fmt
@@ -1445,13 +1445,13 @@ static runepkg_matter_status_t create_tar_compressed(
     char tmp_tar_path[PATH_MAX];
     int tar_fd;
     int out_fd;
-    runepkg_stream_t tar_out_s;
-    runepkg_raw_fd_ctx_t tar_out_ctx;
-    runepkg_stream_t tar_in_s;
-    runepkg_raw_fd_ctx_t tar_in_ctx;
-    runepkg_stream_t comp_out_s;
-    runepkg_raw_fd_ctx_t comp_out_ctx;
-    runepkg_matter_status_t status;
+    utility_stream_t tar_out_s;
+    utility_raw_fd_ctx_t tar_out_ctx;
+    utility_stream_t tar_in_s;
+    utility_raw_fd_ctx_t tar_in_ctx;
+    utility_stream_t comp_out_s;
+    utility_raw_fd_ctx_t comp_out_ctx;
+    utility_matter_status_t status;
 
     snprintf(tmp_tar_path, sizeof(tmp_tar_path), "%s.tmp.tar", out_archive_path);
 
@@ -1462,7 +1462,7 @@ static runepkg_matter_status_t create_tar_compressed(
     status = utility_submatter_create_tar(src_dir, &tar_out_s, NULL);
     utility_rawmatter_close(&tar_out_s);
 
-    if (status != RUNEPKG_MATTER_OK) {
+    if (status != UTILITY_MATTER_OK) {
         unlink(tmp_tar_path);
         return status;
     }
@@ -1492,7 +1492,7 @@ static runepkg_matter_status_t create_tar_compressed(
     return status;
 }
 
-int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
+int utility_util_create_deb(const char *source_dir, const char *output_deb) {
     char *abs_source;
     char *control_dir;
     char *data_dir;
@@ -1503,12 +1503,12 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     char *data_tar;
     char *abs_output;
     const char *member_paths[3];
-    runepkg_matter_status_t st;
+    utility_matter_status_t st;
     utility_format_t control_fmt = UTILITY_FMT_GZIP;
     utility_format_t data_fmt = UTILITY_FMT_XZ;
 
     if (!source_dir || !output_deb) {
-        runepkg_util_error("create_deb: NULL source_dir or output_deb.\n");
+        utility_util_error("create_deb: NULL source_dir or output_deb.\n");
         return -1;
     }
 
@@ -1518,23 +1518,23 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
         return -1;
     }
 
-    runepkg_util_log_verbose("Building .deb package: %s from %s\n", output_deb, abs_source);
+    utility_util_log_verbose("Building .deb package: %s from %s\n", output_deb, abs_source);
 
-    control_dir = runepkg_util_concat_path(abs_source, "control");
-    if (!runepkg_util_file_exists(control_dir)) {
+    control_dir = utility_util_concat_path(abs_source, "control");
+    if (!utility_util_file_exists(control_dir)) {
         free(control_dir);
-        control_dir = runepkg_util_concat_path(abs_source, "DEBIAN");
+        control_dir = utility_util_concat_path(abs_source, "DEBIAN");
     }
 
-    data_dir = runepkg_util_concat_path(abs_source, "data");
+    data_dir = utility_util_concat_path(abs_source, "data");
 
-    if (!runepkg_util_file_exists(control_dir)) {
-        runepkg_util_error("Control directory not found (expected 'control/' or 'DEBIAN/'): %s\n", abs_source);
+    if (!utility_util_file_exists(control_dir)) {
+        utility_util_error("Control directory not found (expected 'control/' or 'DEBIAN/'): %s\n", abs_source);
         free(control_dir); free(data_dir); free(abs_source);
         return -1;
     }
-    if (!runepkg_util_file_exists(data_dir)) {
-        runepkg_util_error("Data directory not found: %s\n", data_dir);
+    if (!utility_util_file_exists(data_dir)) {
+        utility_util_error("Data directory not found: %s\n", data_dir);
         free(control_dir); free(data_dir); free(abs_source);
         return -1;
     }
@@ -1546,7 +1546,7 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     }
 
     /* 1. Create debian-binary */
-    deb_bin_path = runepkg_util_concat_path(abs_source, "debian-binary");
+    deb_bin_path = utility_util_concat_path(abs_source, "debian-binary");
     f = fopen(deb_bin_path, "w");
     if (!f) {
         perror("fopen debian-binary");
@@ -1563,38 +1563,38 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     }
 
     /* 2. Create control.tar.gz (or control.tar) */
-    control_tar = runepkg_util_concat_path(abs_source,
+    control_tar = utility_util_concat_path(abs_source,
         (control_fmt == UTILITY_FMT_GZIP) ? "control.tar.gz" : "control.tar");
 
     st = create_tar_compressed(control_dir, control_tar, control_fmt);
-    if (st != RUNEPKG_MATTER_OK) {
-        runepkg_util_error("Failed to create %s: %s\n", control_tar, utility_matter_strerror(st));
+    if (st != UTILITY_MATTER_OK) {
+        utility_util_error("Failed to create %s: %s\n", control_tar, utility_matter_strerror(st));
         free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(abs_source);
         return -1;
     }
 
     /* 3. Create data.tar.xz (or data.tar.gz / data.tar) */
-    data_tar = runepkg_util_concat_path(abs_source,
+    data_tar = utility_util_concat_path(abs_source,
         (data_fmt == UTILITY_FMT_XZ) ? "data.tar.xz" :
         (data_fmt == UTILITY_FMT_GZIP) ? "data.tar.gz" : "data.tar");
 
     st = create_tar_compressed(data_dir, data_tar, data_fmt);
-    if (st != RUNEPKG_MATTER_OK) {
-        runepkg_util_error("Failed to create %s: %s\n", data_tar, utility_matter_strerror(st));
+    if (st != UTILITY_MATTER_OK) {
+        utility_util_error("Failed to create %s: %s\n", data_tar, utility_matter_strerror(st));
         free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_source);
         return -1;
     }
 
     /* 4. Assemble output.deb via native C89 ar container writer */
-    abs_output = (output_deb[0] == '/') ? strdup(output_deb) : runepkg_util_concat_path(cwd, output_deb);
+    abs_output = (output_deb[0] == '/') ? strdup(output_deb) : utility_util_concat_path(cwd, output_deb);
 
     member_paths[0] = deb_bin_path;
     member_paths[1] = control_tar;
     member_paths[2] = data_tar;
 
     st = utility_darkmatter_create_ar(abs_output, member_paths, 3);
-    if (st != RUNEPKG_MATTER_OK) {
-        runepkg_util_error("Failed to assemble %s: %s\n", abs_output, utility_matter_strerror(st));
+    if (st != UTILITY_MATTER_OK) {
+        utility_util_error("Failed to assemble %s: %s\n", abs_output, utility_matter_strerror(st));
         free(control_dir); free(data_dir); free(deb_bin_path); free(control_tar); free(data_tar); free(abs_output); free(abs_source);
         return -1;
     }
@@ -1603,12 +1603,12 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     unlink(control_tar);
     unlink(data_tar);
 
-    runepkg_util_log_verbose(".deb package built successfully via native C89 matter: %s\n", abs_output);
+    utility_util_log_verbose(".deb package built successfully via native C89 matter: %s\n", abs_output);
 
     {
-        TransactionContext *ctx = runepkg_get_current_tx();
+        TransactionContext *ctx = utility_get_current_tx();
         if (ctx && abs_output) {
-            runepkg_journal_record_create(ctx, abs_output);
+            utility_journal_record_create(ctx, abs_output);
         }
     }
 
@@ -1616,7 +1616,7 @@ int runepkg_util_create_deb(const char *source_dir, const char *output_deb) {
     return 0;
 }
 
-int runepkg_util_init_fhs(const char *root) {
+int utility_util_init_fhs(const char *root) {
     const char *dirs[16];
     int num_dirs = 16;
     int i;
@@ -1630,23 +1630,23 @@ int runepkg_util_init_fhs(const char *root) {
     dirs[8] = "usr/local/bin"; dirs[9] = "var/lib/dpkg"; dirs[10] = "var/log";
     dirs[11] = "tmp"; dirs[12] = "root"; dirs[13] = "proc"; dirs[14] = "sys"; dirs[15] = "dev";
 
-    runepkg_util_log_verbose("Initializing FHS skeleton in: %s\n", root);
+    utility_util_log_verbose("Initializing FHS skeleton in: %s\n", root);
 
     for (i = 0; i < num_dirs; i++) {
-        char *path = runepkg_util_concat_path(root, dirs[i]);
+        char *path = utility_util_concat_path(root, dirs[i]);
         if (path) {
-            if (!runepkg_util_file_exists(path)) {
-                runepkg_util_create_dir_recursive(path, 0755);
+            if (!utility_util_file_exists(path)) {
+                utility_util_create_dir_recursive(path, 0755);
             }
             free(path);
         }
     }
 
     /* Create basic /etc/passwd if it doesn't exist */
-    etc_dir = runepkg_util_concat_path(root, "etc");
+    etc_dir = utility_util_concat_path(root, "etc");
     if (etc_dir) {
-        char *passwd = runepkg_util_concat_path(etc_dir, "passwd");
-        if (passwd && !runepkg_util_file_exists(passwd)) {
+        char *passwd = utility_util_concat_path(etc_dir, "passwd");
+        if (passwd && !utility_util_file_exists(passwd)) {
             FILE *f = fopen(passwd, "w");
             if (f) {
                 fprintf(f, "root:x:0:0:root:/root:/bin/sh\n");
@@ -1701,7 +1701,7 @@ char **parse_depends(const char *depends) {
 
         extra = strpbrk(token, ":[<");
         if (extra) *extra = '\0';
-        clean_name = runepkg_util_trim_whitespace(token);
+        clean_name = utility_util_trim_whitespace(token);
 
         if (*clean_name) {
             result[i] = strdup(clean_name);
@@ -1723,7 +1723,7 @@ char **parse_depends(const char *depends) {
 
 /* --- File System Utilities --- */
 
-off_t runepkg_util_get_dir_size(const char *path) {
+off_t utility_util_get_dir_size(const char *path) {
     DIR *dir = opendir(path);
     off_t total = 0;
     struct dirent *entry;
@@ -1740,7 +1740,7 @@ off_t runepkg_util_get_dir_size(const char *path) {
 
             if (stat(fullpath, &st) == 0) {
                 if (S_ISDIR(st.st_mode)) {
-                    total += runepkg_util_get_dir_size(fullpath);
+                    total += utility_util_get_dir_size(fullpath);
                 } else {
                     total += st.st_size;
                 }
@@ -1753,7 +1753,7 @@ off_t runepkg_util_get_dir_size(const char *path) {
 
 /* --- String Formatting Utilities --- */
 
-char *runepkg_util_format_size(off_t size_bytes, char *buffer, size_t buffer_size) {
+char *utility_util_format_size(off_t size_bytes, char *buffer, size_t buffer_size) {
     double size;
     const char *unit;
 
@@ -1784,7 +1784,7 @@ char *runepkg_util_format_size(off_t size_bytes, char *buffer, size_t buffer_siz
 
 /* --- Terminal Utilities --- */
 
-int runepkg_util_get_terminal_width(void) {
+int utility_util_get_terminal_width(void) {
     struct winsize w;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == 0) {
         return w.ws_col;
@@ -1794,7 +1794,7 @@ int runepkg_util_get_terminal_width(void) {
 
 /* --- Output Formatting Utilities --- */
 
-void runepkg_util_print_columns(const char *items[], int count, const char *prefix) {
+void utility_util_print_columns(const char *items[], int count, const char *prefix) {
     size_t max_len = 0;
     int col_width;
     int width;
@@ -1813,7 +1813,7 @@ void runepkg_util_print_columns(const char *items[], int count, const char *pref
     }
 
     col_width = (int)max_len + 2;
-    width = runepkg_util_get_terminal_width();
+    width = utility_util_get_terminal_width();
 
     if (prefix) {
         int prefix_len = (int)strlen(prefix);
@@ -1840,14 +1840,14 @@ void runepkg_util_print_columns(const char *items[], int count, const char *pref
 
 /* --- MOTD --- */
 
-void runepkg_util_motd(void) {
+void utility_util_motd(void) {
     printf("  \033[90m[#####]\033[0m  \033[1;37mrunepkg\033[0m\n");
     printf("  \033[90m[#\033[1;36m\\ /\033[90m#]\033[0m  \033[37mversion 1.0.4\033[0m\n");
     printf("  \033[90m[# \033[1;36mV \033[90m#]\033[0m\n");
     printf("  \033[90m[#####]\033[0m  \033[37mGPL-V3\033[0m\n\n");
 }
 
-int runepkg_util_get_package_suggestions(const char *search_name, const char *db_dir, char suggestions[][PATH_MAX], int max_suggestions) {
+int utility_util_get_package_suggestions(const char *search_name, const char *db_dir, char suggestions[][PATH_MAX], int max_suggestions) {
     DIR *dir;
     int suggestion_count = 0;
     struct dirent *entry;
@@ -1864,7 +1864,7 @@ int runepkg_util_get_package_suggestions(const char *search_name, const char *db
     while ((entry = readdir(dir)) != NULL && suggestion_count < max_suggestions) {
         if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
             if (strstr(entry->d_name, search_name) != NULL) {
-                runepkg_secure_strcpy(suggestions[suggestion_count], PATH_MAX, entry->d_name);
+                utility_defensive_secure_strcpy(suggestions[suggestion_count], PATH_MAX, entry->d_name);
                 suggestion_count++;
             }
         }
@@ -1873,7 +1873,7 @@ int runepkg_util_get_package_suggestions(const char *search_name, const char *db
     return suggestion_count;
 }
 
-const char* runepkg_util_find_version_separator(const char *s) {
+const char* utility_util_find_version_separator(const char *s) {
     const char *p;
     if (!s) return NULL;
     /* A version separator is the FIRST hyphen followed by a digit or epoch (1:)
@@ -1883,10 +1883,10 @@ const char* runepkg_util_find_version_separator(const char *s) {
     for (p = s; *p; p++) {
         if (*p == '-' && (isdigit((unsigned char)p[1]) || p[1] == ':')) {
             const char *v = p + 1;
-            bool has_ver_char = false;
+            int has_ver_char = 0;
             while (*v && *v != '-') {
                 if (*v == '.' || *v == ':' || *v == '~' || *v == '+') {
-                    has_ver_char = true;
+                    has_ver_char = 1;
                     break;
                 }
                 v++;
@@ -1899,7 +1899,7 @@ const char* runepkg_util_find_version_separator(const char *s) {
     return NULL;
 }
 
-const char *runepkg_util_resolve_build_target(const char *arg, const char *build_dir) {
+const char *utility_util_resolve_build_target(const char *arg, const char *build_dir) {
     static char resolved_path[PATH_MAX];
     struct stat st;
 
@@ -1928,15 +1928,15 @@ const char *runepkg_util_resolve_build_target(const char *arg, const char *build
 static FILE *g_tx_log_fp = NULL;
 static char g_tx_log_path[PATH_MAX] = {0};
 
-int runepkg_log_init(const char *log_dir, const char *timestamp)
+int utility_log_init(const char *log_dir, const char *timestamp)
 {
     char ts_buf[64];
 
     if (!log_dir || log_dir[0] == '\0') {
-        log_dir = g_log_dir ? g_log_dir : "/var/lib/runepkg_dir/log";
+        log_dir = g_log_dir ? g_log_dir : "/var/lib/utility_dir/log";
     }
 
-    if (runepkg_util_create_dir_recursive(log_dir, 0755) != 0) {
+    if (utility_util_create_dir_recursive(log_dir, 0755) != 0) {
         return -1;
     }
 
@@ -1947,7 +1947,7 @@ int runepkg_log_init(const char *log_dir, const char *timestamp)
         timestamp = ts_buf;
     }
 
-    runepkg_secure_snprintf(g_tx_log_path, sizeof(g_tx_log_path),
+    utility_secure_snprintf(g_tx_log_path, sizeof(g_tx_log_path),
         "%s/transaction-%s.log", log_dir, timestamp);
 
     g_tx_log_fp = fopen(g_tx_log_path, "w");
@@ -1967,7 +1967,7 @@ int runepkg_log_init(const char *log_dir, const char *timestamp)
     return 0;
 }
 
-void runepkg_log_write(const char *level, const char *fmt, ...)
+void utility_log_write(const char *level, const char *fmt, ...)
 {
     va_list args;
     time_t now;
@@ -1990,7 +1990,7 @@ void runepkg_log_write(const char *level, const char *fmt, ...)
     fflush(g_tx_log_fp);
 }
 
-void runepkg_log_fail(const char *err_msg, const char *log_dir)
+void utility_log_fail(const char *err_msg, const char *log_dir)
 {
     char fail_path[PATH_MAX];
     FILE *fail_fp;
@@ -1999,15 +1999,15 @@ void runepkg_log_fail(const char *err_msg, const char *log_dir)
     char time_str[64];
 
     if (g_tx_log_fp) {
-        runepkg_log_write("FATAL", "Transaction abort: %s", err_msg ? err_msg : "Unknown error");
+        utility_log_write("FATAL", "Transaction abort: %s", err_msg ? err_msg : "Unknown error");
     }
 
     if (!log_dir || log_dir[0] == '\0') {
-        log_dir = g_log_dir ? g_log_dir : "/var/lib/runepkg_dir/log";
+        log_dir = g_log_dir ? g_log_dir : "/var/lib/utility_dir/log";
     }
 
-    runepkg_util_create_dir_recursive(log_dir, 0755);
-    runepkg_secure_snprintf(fail_path, sizeof(fail_path), "%s/transaction_failure.log", log_dir);
+    utility_util_create_dir_recursive(log_dir, 0755);
+    utility_secure_snprintf(fail_path, sizeof(fail_path), "%s/transaction_failure.log", log_dir);
 
     fail_fp = fopen(fail_path, "a");
     if (fail_fp) {
@@ -2022,7 +2022,7 @@ void runepkg_log_fail(const char *err_msg, const char *log_dir)
     }
 }
 
-void runepkg_log_close(int clean_up_enabled)
+void utility_log_close(int clean_up_enabled)
 {
     if (g_tx_log_fp) {
         fprintf(g_tx_log_fp, "------------------------------------------------------------------------\n");
@@ -2042,7 +2042,7 @@ void runepkg_log_close(int clean_up_enabled)
     }
 }
 
-int runepkg_util_canonicalize_usrmerge_path(const char *in_path, char *out_buf, size_t out_size) {
+int utility_util_canonicalize_usrmerge_path(const char *in_path, char *out_buf, size_t out_size) {
     if (!in_path || !out_buf || out_size == 0) return -1;
 
     /* Single root prefix (/bin/, /sbin/, /lib/, /lib64/, /lib32/, /libx32/) */
@@ -2068,11 +2068,12 @@ int runepkg_util_canonicalize_usrmerge_path(const char *in_path, char *out_buf, 
 
 /* --- UTILITY ALIAS SYMBOLS --- */
 char *utility_secure_strcpy(char *dest, size_t dest_size, const char *src) {
-    return runepkg_util_safe_strncpy(dest, src, dest_size);
+    return utility_util_safe_strncpy(dest, src, dest_size);
 }
-void utility_secure_free(void **ptr, size_t sz) {
+void utility_secure_free(void *ptr, size_t sz) {
+    void **pp = (void **)ptr;
     (void)sz;
-    if (ptr && *ptr) { free(*ptr); *ptr = NULL; }
+    if (pp && *pp) { free(*pp); *pp = NULL; }
 }
 void *utility_secure_malloc(size_t size) {
     if (size == 0) return NULL;

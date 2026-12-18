@@ -286,7 +286,7 @@ static void complete_applet_args(const char *applet_name, const char *eff_partia
     complete_file_paths(eff_partial);
 }
 
-static void emit_target_candidate(const char *spec, bool with_eq_prefix) {
+static void emit_target_candidate(const char *spec, int with_eq_prefix) {
     (void)with_eq_prefix;
     if (!spec || spec[0] == '\0') return;
     print_candidate(spec);
@@ -384,7 +384,7 @@ int is_completion_trigger(char *argv[]) {
 
 void complete_file_paths_ext(const char *partial, const char *extra_dir, const char *suffix_filter) {
     const char *prefix;
-    bool is_absolute;
+    int is_absolute;
     char dirbuf[PATH_MAX];
     const char *last_slash;
     const char *search_dir = ".";
@@ -421,8 +421,8 @@ void complete_file_paths_ext(const char *partial, const char *extra_dir, const c
     if (d) {
         struct dirent *e;
         while ((e = readdir(d)) != NULL) {
-            bool is_dir_entry;
-            bool is_reg_entry;
+            int is_dir_entry;
+            int is_reg_entry;
             char full_path[PATH_MAX + 1024];
             struct stat st_entry;
 
@@ -454,8 +454,8 @@ void complete_file_paths_ext(const char *partial, const char *extra_dir, const c
                      (search_dir[strlen(search_dir) - 1] == '/') ? "" : "/", e->d_name);
 
             if (stat(full_path, &st_entry) == 0) {
-                bool st_is_dir = S_ISDIR(st_entry.st_mode);
-                bool st_is_reg = S_ISREG(st_entry.st_mode);
+                int st_is_dir = S_ISDIR(st_entry.st_mode);
+                int st_is_reg = S_ISREG(st_entry.st_mode);
 
                 if (suffix_filter && st_is_reg) {
                     size_t nlen = strlen(e->d_name);
@@ -539,8 +539,8 @@ void complete_file_paths_ext(const char *partial, const char *extra_dir, const c
             struct dirent *e;
             while ((e = readdir(ed)) != NULL) {
                 char namebuf[PATH_MAX + 512];
-                bool is_dir_e;
-                bool is_reg_e;
+                int is_dir_e;
+                int is_reg_e;
                 if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
                 if (strncmp(e->d_name, match_prefix, strlen(match_prefix)) != 0) continue;
 
@@ -592,7 +592,7 @@ void complete_file_paths(const char *partial) {
 void complete_target_profiles(const char *partial) {
     const char *targets_dirs[4];
     int i;
-    bool with_eq_prefix = false;
+    int with_eq_prefix = 0;
     const char *val_partial = partial ? partial : "";
     size_t val_len;
 
@@ -600,7 +600,7 @@ void complete_target_profiles(const char *partial) {
      * with "--target=". If Bash split on '=' so `partial` is just the value after
      * '=', emit bare specs so Bash doesn't double "--target=--target=". */
     if (strncmp(val_partial, "--target=", 9) == 0) {
-        with_eq_prefix = true;
+        with_eq_prefix = 1;
         val_partial += 9;
     }
     val_len = strlen(val_partial);
@@ -657,7 +657,7 @@ static void check_rebuild_autocomplete_index(void) {
     int build_dir_stat;
     int debs_dir_stat;
     int download_dir_stat;
-    bool needs_rebuild = false;
+    int needs_rebuild = 0;
 
     if (!g_utility_db_dir) return;
     snprintf(index_path, sizeof(index_path), "%s/utility_autocomplete.bin", g_utility_db_dir);
@@ -669,19 +669,19 @@ static void check_rebuild_autocomplete_index(void) {
     download_dir_stat = g_download_dir ? stat(g_download_dir, &download_dir_st) : -1;
 
     if (!index_exists) {
-        needs_rebuild = true;
+        needs_rebuild = 1;
     } else {
         if (db_dir_stat == 0 && db_dir_st.st_mtime > index_st.st_mtime) {
-            needs_rebuild = true;
+            needs_rebuild = 1;
         }
         if (build_dir_stat == 0 && build_dir_st.st_mtime > index_st.st_mtime) {
-            needs_rebuild = true;
+            needs_rebuild = 1;
         }
         if (debs_dir_stat == 0 && debs_dir_st.st_mtime > index_st.st_mtime) {
-            needs_rebuild = true;
+            needs_rebuild = 1;
         }
         if (download_dir_stat == 0 && download_dir_st.st_mtime > index_st.st_mtime) {
-            needs_rebuild = true;
+            needs_rebuild = 1;
         }
     }
 
@@ -751,8 +751,8 @@ int prefix_search_and_print_ext(const char *prefix, const char *suffix_filter) {
         int i;
         for (i = first_match; i < (int)hdr->entry_count; i++) {
             char *name = names + offsets[i];
-            bool prefix_has_slash;
-            bool name_has_slash;
+            int prefix_has_slash;
+            int name_has_slash;
 
             if (plen > 0) {
                 if (strncmp(prefix, name, plen) != 0) break;
@@ -934,10 +934,10 @@ int utility_completion_get_repo_suggestions(const char *search_name, char sugges
 
             if (strstr(entries[i].name, search_name) != NULL) {
                 if (strcmp(last_added, entries[i].name) != 0) {
-                    bool already = false;
+                    int already = 0;
                     int k;
                     for (k = 0; k < found; k++) {
-                        if (strcmp(suggestions[k], entries[i].name) == 0) { already = true; break; }
+                        if (strcmp(suggestions[k], entries[i].name) == 0) { already = 1; break; }
                     }
                     if (already) continue;
 
@@ -969,7 +969,7 @@ void handle_binary_completion(const char *partial, const char *prev) {
     char tok_prev[256];
     const char *eff_partial;
     const char *eff_prev;
-    bool is_path;
+    int is_path;
     char inferred_cmd[64];
     int i;
     const char *short_opts2[2];

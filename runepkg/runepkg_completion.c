@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_completion.c
+- Filename:    utility_completion.c
 - Author:      <michkochris@gmail.com>
 - Date:        2025-01-04
 - Description: Interactive command-line shell auto-completion engine for runepkg commands and package names
@@ -11,7 +11,7 @@
 -
  ******************************************************************************/
 
-#include "runepkg_portable.h"
+#include "utility_portable.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,13 +30,13 @@
 #include <errno.h>
 #include <ctype.h>
 
-#include "runepkg_completion.h"
+#include "omni_completion.h"
 #include "runepkg_handle.h"
-#include "runepkg_storage.h"
-#include "runepkg_config.h"
+#include "omni_storage.h"
+#include "omni_config.h"
 #include "runepkg_util.h"
-#include "runepkg_defensive.h"
-#include "runepkg_nullmatter.h"
+#include "utility_defensive.h"
+#include "utility_nullmatter.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((weak)) int print_package_data_header(void) { return 0; }
@@ -99,7 +99,7 @@ static void extract_cursor_token(const char *fallback, int comp_point, char *out
     out[0] = '\0';
 
     if (!comp_line) {
-        if (fallback) runepkg_secure_strcpy(out, out_sz, fallback);
+        if (fallback) utility_defensive_secure_strcpy(out, out_sz, fallback);
         return;
     }
 
@@ -134,7 +134,7 @@ static void extract_prev_token(const char *fallback, int comp_point, char *out, 
     out[0] = '\0';
 
     if (!comp_line) {
-        if (fallback) runepkg_secure_strcpy(out, out_sz, fallback);
+        if (fallback) utility_defensive_secure_strcpy(out, out_sz, fallback);
         return;
     }
 
@@ -152,7 +152,7 @@ static void extract_prev_token(const char *fallback, int comp_point, char *out, 
     }
 
     if (prev_end == 0) {
-        if (fallback) runepkg_secure_strcpy(out, out_sz, fallback);
+        if (fallback) utility_defensive_secure_strcpy(out, out_sz, fallback);
         return;
     }
 
@@ -177,7 +177,7 @@ static void normalize_candidate_name(char *dest, const char *src, size_t dest_si
 
     /* Preserve --target=<profile> and arch:triplet specs intact */
     if (strncmp(src, "--target=", 9) == 0 || strchr(src, ':') != NULL) {
-        runepkg_secure_strcpy(dest, dest_size, src);
+        utility_defensive_secure_strcpy(dest, dest_size, src);
         return;
     }
 
@@ -190,23 +190,23 @@ static void normalize_candidate_name(char *dest, const char *src, size_t dest_si
         dest[len] = '\0';
     } else {
         /* Strip version from local DB entries like "vim-2:9.2..." */
-        const char *ver_sep = runepkg_util_find_version_separator(src);
+        const char *ver_sep = utility_util_find_version_separator(src);
         if (ver_sep && ver_sep != src) {
             len = (size_t)(ver_sep - src);
             if (len >= dest_size) len = dest_size - 1;
             memcpy(dest, src, len);
             dest[len] = '\0';
         } else {
-            runepkg_secure_strcpy(dest, dest_size, src);
+            utility_defensive_secure_strcpy(dest, dest_size, src);
         }
     }
 }
 
-static runepkg_complete_cb g_active_cb = NULL;
+static utility_complete_cb g_active_cb = NULL;
 static void *g_active_ctx = NULL;
 static unsigned char g_active_kind = 0;
 
-void runepkg_completion_set_callback(runepkg_complete_cb cb, void *ctx, unsigned char kind) {
+void utility_completion_set_callback(utility_complete_cb cb, void *ctx, unsigned char kind) {
     g_active_cb = cb;
     g_active_ctx = ctx;
     g_active_kind = kind;
@@ -227,7 +227,7 @@ static void print_candidate(const char *name) {
         size_t plen = strlen(g_current_partial);
         if (strncmp(name, g_current_partial, plen) == 0 &&
             strncmp(norm, g_current_partial, plen) != 0) {
-            runepkg_secure_strcpy(norm, sizeof(norm), name);
+            utility_defensive_secure_strcpy(norm, sizeof(norm), name);
         }
     }
 
@@ -243,7 +243,7 @@ static void print_candidate(const char *name) {
 
     /* 3. Add to seen list and print or emit to callback */
     if (g_completion_seen_count < 256) {
-        runepkg_secure_strcpy(g_completion_seen[g_completion_seen_count++], PATH_MAX, norm);
+        utility_defensive_secure_strcpy(g_completion_seen[g_completion_seen_count++], PATH_MAX, norm);
     }
 
     if (g_active_cb) {
@@ -268,7 +268,7 @@ static void complete_applet_args(const char *applet_name, const char *eff_partia
     }
     plen = strlen(eff_partial);
 
-    flag_count = runepkg_nullmatter_get_applet_flags(applet_name, &flags);
+    flag_count = utility_nullmatter_get_applet_flags(applet_name, &flags);
 
     if (eff_partial[0] == '-' ||
         (strcmp(applet_name, "ar") == 0 && (strcmp(eff_prev, "ar") == 0 || strcmp(eff_prev, "arch-utils") == 0) && plen == 0)) {
@@ -286,7 +286,7 @@ static void complete_applet_args(const char *applet_name, const char *eff_partia
     complete_file_paths(eff_partial);
 }
 
-static void emit_target_candidate(const char *spec, bool with_eq_prefix) {
+static void emit_target_candidate(const char *spec, int with_eq_prefix) {
     (void)with_eq_prefix;
     if (!spec || spec[0] == '\0') return;
     print_candidate(spec);
@@ -319,7 +319,7 @@ static void populate_already_on_cmdline(const char *partial) {
             if (tok[0] != '-' && strcmp(tok, "runepkg") != 0) {
                 char norm[PATH_MAX];
                 normalize_candidate_name(norm, tok, sizeof(norm));
-                runepkg_secure_strcpy(g_already_on_cmdline[g_already_on_cmdline_count++], PATH_MAX, norm);
+                utility_defensive_secure_strcpy(g_already_on_cmdline[g_already_on_cmdline_count++], PATH_MAX, norm);
             }
             tok = strtok(NULL, " \t");
         }
@@ -336,10 +336,10 @@ static int should_suppress_completion(void) {
     int count = 0;
     int comp_point;
 
-    if (!comp_line || !comp_point_s || !g_runepkg_db_dir) return 0;
+    if (!comp_line || !comp_point_s || !g_utility_db_dir) return 0;
     comp_point = atoi(comp_point_s);
 
-    snprintf(state_path, sizeof(state_path), "%s/.autocomplete_state", g_runepkg_db_dir);
+    snprintf(state_path, sizeof(state_path), "%s/.autocomplete_state", g_utility_db_dir);
 
     fp = fopen(state_path, "r");
     if (fp) {
@@ -384,7 +384,7 @@ int is_completion_trigger(char *argv[]) {
 
 void complete_file_paths_ext(const char *partial, const char *extra_dir, const char *suffix_filter) {
     const char *prefix;
-    bool is_absolute;
+    int is_absolute;
     char dirbuf[PATH_MAX];
     const char *last_slash;
     const char *search_dir = ".";
@@ -421,8 +421,8 @@ void complete_file_paths_ext(const char *partial, const char *extra_dir, const c
     if (d) {
         struct dirent *e;
         while ((e = readdir(d)) != NULL) {
-            bool is_dir_entry;
-            bool is_reg_entry;
+            int is_dir_entry;
+            int is_reg_entry;
             char full_path[PATH_MAX + 1024];
             struct stat st_entry;
 
@@ -454,8 +454,8 @@ void complete_file_paths_ext(const char *partial, const char *extra_dir, const c
                      (search_dir[strlen(search_dir) - 1] == '/') ? "" : "/", e->d_name);
 
             if (stat(full_path, &st_entry) == 0) {
-                bool st_is_dir = S_ISDIR(st_entry.st_mode);
-                bool st_is_reg = S_ISREG(st_entry.st_mode);
+                int st_is_dir = S_ISDIR(st_entry.st_mode);
+                int st_is_reg = S_ISREG(st_entry.st_mode);
 
                 if (suffix_filter && st_is_reg) {
                     size_t nlen = strlen(e->d_name);
@@ -499,10 +499,10 @@ void complete_file_paths_ext(const char *partial, const char *extra_dir, const c
         closedir(d);
     }
 
-    virtual_dirs[0] = g_runepkg_base_dir; virtual_dirs[1] = g_download_dir;
+    virtual_dirs[0] = g_utility_base_dir; virtual_dirs[1] = g_download_dir;
     virtual_dirs[2] = g_build_dir; virtual_dirs[3] = g_debs_dir;
-    virtual_dirs[4] = "/var/lib/runepkg_dir/"; virtual_dirs[5] = "/var/lib/runepkg_dir/download_dir/";
-    virtual_dirs[6] = "/var/lib/runepkg_dir/build_dir/"; virtual_dirs[7] = "/var/lib/runepkg_dir/debs/";
+    virtual_dirs[4] = "/var/lib/utility_dir/"; virtual_dirs[5] = "/var/lib/utility_dir/download_dir/";
+    virtual_dirs[6] = "/var/lib/utility_dir/build_dir/"; virtual_dirs[7] = "/var/lib/utility_dir/debs/";
     num_v = 8;
     plen = strlen(prefix);
 
@@ -521,7 +521,7 @@ void complete_file_paths_ext(const char *partial, const char *extra_dir, const c
 
                 if (next_slash) {
                     size_t seg_len = (size_t)(next_slash - virtual_dirs[i]) + 1;
-                    runepkg_util_safe_strncpy(segment, virtual_dirs[i], seg_len + 1);
+                    utility_util_safe_strncpy(segment, virtual_dirs[i], seg_len + 1);
                     segment[seg_len] = '\0';
                     print_candidate(segment);
                 } else {
@@ -539,8 +539,8 @@ void complete_file_paths_ext(const char *partial, const char *extra_dir, const c
             struct dirent *e;
             while ((e = readdir(ed)) != NULL) {
                 char namebuf[PATH_MAX + 512];
-                bool is_dir_e;
-                bool is_reg_e;
+                int is_dir_e;
+                int is_reg_e;
                 if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
                 if (strncmp(e->d_name, match_prefix, strlen(match_prefix)) != 0) continue;
 
@@ -592,7 +592,7 @@ void complete_file_paths(const char *partial) {
 void complete_target_profiles(const char *partial) {
     const char *targets_dirs[4];
     int i;
-    bool with_eq_prefix = false;
+    int with_eq_prefix = 0;
     const char *val_partial = partial ? partial : "";
     size_t val_len;
 
@@ -600,14 +600,14 @@ void complete_target_profiles(const char *partial) {
      * with "--target=". If Bash split on '=' so `partial` is just the value after
      * '=', emit bare specs so Bash doesn't double "--target=--target=". */
     if (strncmp(val_partial, "--target=", 9) == 0) {
-        with_eq_prefix = true;
+        with_eq_prefix = 1;
         val_partial += 9;
     }
     val_len = strlen(val_partial);
 
     targets_dirs[0] = "/etc/runepkg/targets/";
     targets_dirs[1] = "targets/";
-    targets_dirs[2] = runepkg_config_resolve_path(NULL, 2);
+    targets_dirs[2] = utility_config_resolve_path(NULL, 2);
     targets_dirs[3] = NULL;
 
     for (i = 0; i < 3; i++) {
@@ -621,7 +621,7 @@ void complete_target_profiles(const char *partial) {
                     size_t len = strlen(e->d_name);
                     if (len > 5 && strcmp(e->d_name + len - 5, ".conf") == 0) {
                         char name[64];
-                        runepkg_secure_strcpy(name, sizeof(name), e->d_name);
+                        utility_defensive_secure_strcpy(name, sizeof(name), e->d_name);
                         name[len - 5] = '\0';
                         if (val_len == 0 || strncmp(name, val_partial, val_len) == 0) {
                             emit_target_candidate(name, with_eq_prefix);
@@ -657,36 +657,36 @@ static void check_rebuild_autocomplete_index(void) {
     int build_dir_stat;
     int debs_dir_stat;
     int download_dir_stat;
-    bool needs_rebuild = false;
+    int needs_rebuild = 0;
 
-    if (!g_runepkg_db_dir) return;
-    snprintf(index_path, sizeof(index_path), "%s/runepkg_autocomplete.bin", g_runepkg_db_dir);
+    if (!g_utility_db_dir) return;
+    snprintf(index_path, sizeof(index_path), "%s/utility_autocomplete.bin", g_utility_db_dir);
 
     index_exists = (stat(index_path, &index_st) == 0);
-    db_dir_stat = stat(g_runepkg_db_dir, &db_dir_st);
+    db_dir_stat = stat(g_utility_db_dir, &db_dir_st);
     build_dir_stat = g_build_dir ? stat(g_build_dir, &build_dir_st) : -1;
     debs_dir_stat = g_debs_dir ? stat(g_debs_dir, &debs_dir_st) : -1;
     download_dir_stat = g_download_dir ? stat(g_download_dir, &download_dir_st) : -1;
 
     if (!index_exists) {
-        needs_rebuild = true;
+        needs_rebuild = 1;
     } else {
         if (db_dir_stat == 0 && db_dir_st.st_mtime > index_st.st_mtime) {
-            needs_rebuild = true;
+            needs_rebuild = 1;
         }
         if (build_dir_stat == 0 && build_dir_st.st_mtime > index_st.st_mtime) {
-            needs_rebuild = true;
+            needs_rebuild = 1;
         }
         if (debs_dir_stat == 0 && debs_dir_st.st_mtime > index_st.st_mtime) {
-            needs_rebuild = true;
+            needs_rebuild = 1;
         }
         if (download_dir_stat == 0 && download_dir_st.st_mtime > index_st.st_mtime) {
-            needs_rebuild = true;
+            needs_rebuild = 1;
         }
     }
 
     if (needs_rebuild) {
-        runepkg_storage_build_autocomplete_index();
+        utility_storage_build_autocomplete_index();
     }
 }
 
@@ -704,8 +704,8 @@ int prefix_search_and_print_ext(const char *prefix, const char *suffix_filter) {
     char last_printed[PATH_MAX];
     size_t plen = prefix ? strlen(prefix) : 0;
 
-    if (!g_runepkg_db_dir) return 0;
-    snprintf(index_path, sizeof(index_path), "%s/runepkg_autocomplete.bin", g_runepkg_db_dir);
+    if (!g_utility_db_dir) return 0;
+    snprintf(index_path, sizeof(index_path), "%s/utility_autocomplete.bin", g_utility_db_dir);
 
     check_rebuild_autocomplete_index();
 
@@ -751,8 +751,8 @@ int prefix_search_and_print_ext(const char *prefix, const char *suffix_filter) {
         int i;
         for (i = first_match; i < (int)hdr->entry_count; i++) {
             char *name = names + offsets[i];
-            bool prefix_has_slash;
-            bool name_has_slash;
+            int prefix_has_slash;
+            int name_has_slash;
 
             if (plen > 0) {
                 if (strncmp(prefix, name, plen) != 0) break;
@@ -774,7 +774,7 @@ int prefix_search_and_print_ext(const char *prefix, const char *suffix_filter) {
                     char segment[PATH_MAX];
                     size_t seg_len = (next_slash - name) + 1;
                     if (seg_len < sizeof(segment)) {
-                        runepkg_util_safe_strncpy(segment, name, seg_len + 1);
+                        utility_util_safe_strncpy(segment, name, seg_len + 1);
                         segment[seg_len] = '\0';
                         print_candidate(segment);
                         print_candidate(name);
@@ -841,8 +841,8 @@ int repo_generic_prefix_search(const char *prefix, const char *index_filename) {
     int first_match = -1;
     size_t prefix_len = prefix ? strlen(prefix) : 0;
 
-    if (!g_runepkg_db_dir) return 0;
-    snprintf(index_path, sizeof(index_path), "%s/%s", g_runepkg_db_dir, index_filename);
+    if (!g_utility_db_dir) return 0;
+    snprintf(index_path, sizeof(index_path), "%s/%s", g_utility_db_dir, index_filename);
 
     fd = open(index_path, O_RDONLY);
     if (fd < 0) return 0;
@@ -889,7 +889,7 @@ int repo_generic_prefix_search(const char *prefix, const char *index_filename) {
     return (first_match != -1) ? 1 : 0;
 }
 
-int runepkg_completion_get_repo_suggestions(const char *search_name, char suggestions[][PATH_MAX], int max_suggestions) {
+int utility_completion_get_repo_suggestions(const char *search_name, char suggestions[][PATH_MAX], int max_suggestions) {
     char index_path[PATH_MAX];
     int fd;
     struct stat st;
@@ -900,9 +900,9 @@ int runepkg_completion_get_repo_suggestions(const char *search_name, char sugges
     char last_added[64];
     uint32_t i;
 
-    if (!search_name || !suggestions || max_suggestions <= 0 || !g_runepkg_db_dir) return 0;
+    if (!search_name || !suggestions || max_suggestions <= 0 || !g_utility_db_dir) return 0;
 
-    snprintf(index_path, sizeof(index_path), "%s/repo_index.bin", g_runepkg_db_dir);
+    snprintf(index_path, sizeof(index_path), "%s/repo_index.bin", g_utility_db_dir);
 
     fd = open(index_path, O_RDONLY);
     if (fd < 0) return 0;
@@ -921,8 +921,8 @@ int runepkg_completion_get_repo_suggestions(const char *search_name, char sugges
     for (i = 0; i < count && found < max_suggestions; i++) {
         if (strncmp(entries[i].name, search_name, strlen(search_name)) == 0) {
             if (strcmp(last_added, entries[i].name) != 0) {
-                runepkg_util_safe_strncpy(suggestions[found], entries[i].name, PATH_MAX);
-                runepkg_util_safe_strncpy(last_added, entries[i].name, sizeof(last_added));
+                utility_util_safe_strncpy(suggestions[found], entries[i].name, PATH_MAX);
+                utility_util_safe_strncpy(last_added, entries[i].name, sizeof(last_added));
                 found++;
             }
         }
@@ -934,14 +934,14 @@ int runepkg_completion_get_repo_suggestions(const char *search_name, char sugges
 
             if (strstr(entries[i].name, search_name) != NULL) {
                 if (strcmp(last_added, entries[i].name) != 0) {
-                    bool already = false;
+                    int already = 0;
                     int k;
                     for (k = 0; k < found; k++) {
-                        if (strcmp(suggestions[k], entries[i].name) == 0) { already = true; break; }
+                        if (strcmp(suggestions[k], entries[i].name) == 0) { already = 1; break; }
                     }
                     if (already) continue;
 
-                    runepkg_util_safe_strncpy(suggestions[found], entries[i].name, PATH_MAX);
+                    utility_util_safe_strncpy(suggestions[found], entries[i].name, PATH_MAX);
                     found++;
                 }
             }
@@ -969,7 +969,7 @@ void handle_binary_completion(const char *partial, const char *prev) {
     char tok_prev[256];
     const char *eff_partial;
     const char *eff_prev;
-    bool is_path;
+    int is_path;
     char inferred_cmd[64];
     int i;
     const char *short_opts2[2];
@@ -996,7 +996,7 @@ void handle_binary_completion(const char *partial, const char *prev) {
     g_completion_printed_count = 0;
     g_completion_seen_count = 0;
     memset(g_current_partial, 0, sizeof(g_current_partial));
-    runepkg_secure_strcpy(g_current_partial, sizeof(g_current_partial), eff_partial);
+    utility_defensive_secure_strcpy(g_current_partial, sizeof(g_current_partial), eff_partial);
 
     if (should_suppress_completion()) return;
 
@@ -1032,45 +1032,45 @@ void handle_binary_completion(const char *partial, const char *prev) {
             tok = strtok(buf, " \t");
             if (tok) tok = strtok(NULL, " \t");
             while (tok) {
-                if (runepkg_nullmatter_is_applet(tok)) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), tok);
+                if (utility_nullmatter_is_applet(tok)) {
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), tok);
                     break;
                 } else if (strcmp(tok, "install") == 0 || strcmp(tok, "-i") == 0 || strcmp(tok, "--install") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "install");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "install");
                 } else if (strcmp(tok, "remove") == 0 || strcmp(tok, "-r") == 0 || strcmp(tok, "--remove") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "remove");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "remove");
                 } else if (strcmp(tok, "list") == 0 || strcmp(tok, "-l") == 0 || strcmp(tok, "-L") == 0 || strcmp(tok, "--list") == 0 || strcmp(tok, "list-files") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "list");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "list");
                 } else if (strcmp(tok, "status") == 0 || strcmp(tok, "-s") == 0 || strcmp(tok, "--status") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "status");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "status");
                 } else if (strcmp(tok, "-u") == 0 || strcmp(tok, "--unpack") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "unpack");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "unpack");
                 } else if (strcmp(tok, "-b") == 0 || strcmp(tok, "--build") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "build");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "build");
                 } else if (strcmp(tok, "-m") == 0 || strcmp(tok, "--md5check") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "md5check");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "md5check");
                 } else if (strcmp(tok, "download-only") == 0 || strcmp(tok, "download-depends") == 0 || strcmp(tok, "download-build-depends") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "download-only");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "download-only");
                 } else if (strcmp(tok, "buildpkg-split") == 0 || strcmp(tok, "--buildpkg-split") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "source-build");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "source-build");
                 } else if (strcmp(tok, "update") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "update");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "update");
                 } else if (strcmp(tok, "upgrade") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "upgrade");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "upgrade");
                 } else if (strcmp(tok, "sync") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "sync");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "sync");
                 } else if (strcmp(tok, "search") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "search");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "search");
                 } else if (strcmp(tok, "info") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "info");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "info");
                 } else if (strcmp(tok, "switch") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "switch");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "switch");
                 } else if (strcmp(tok, "bootstrap") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "bootstrap");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "bootstrap");
                 } else if (strcmp(tok, "build-toolchain") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "build-toolchain");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "build-toolchain");
                 } else if (strcmp(tok, "resolve-tree") == 0) {
-                    runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "resolve-tree");
+                    utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "resolve-tree");
                 }
                 last_token = tok;
                 tok = strtok(NULL, " \t");
@@ -1084,40 +1084,40 @@ void handle_binary_completion(const char *partial, const char *prev) {
                     if (t2) t2 = strtok(NULL, " \t");
                     while (t2) {
                         if (strcmp(t2, "install") == 0 || strcmp(t2, "-i") == 0 || strcmp(t2, "--install") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "install");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "install");
                             break;
                         } else if (strcmp(t2, "remove") == 0 || strcmp(t2, "-r") == 0 || strcmp(t2, "--remove") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "remove");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "remove");
                             break;
                         } else if (strcmp(t2, "list") == 0 || strcmp(t2, "-l") == 0 || strcmp(t2, "-L") == 0 || strcmp(t2, "--list") == 0 || strcmp(t2, "list-files") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "list");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "list");
                             break;
                         } else if (strcmp(t2, "status") == 0 || strcmp(t2, "-s") == 0 || strcmp(t2, "--status") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "status");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "status");
                             break;
                         } else if (strcmp(t2, "-u") == 0 || strcmp(t2, "--unpack") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "unpack");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "unpack");
                             break;
                         } else if (strcmp(t2, "-b") == 0 || strcmp(t2, "--build") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "build");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "build");
                             break;
                         } else if (strcmp(t2, "-m") == 0 || strcmp(t2, "--md5check") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "md5check");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "md5check");
                             break;
                         } else if (strcmp(t2, "download-only") == 0 || strcmp(t2, "download-depends") == 0 || strcmp(t2, "download-build-depends") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "download-only");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "download-only");
                             break;
                         } else if (strcmp(t2, "buildpkg-split") == 0 || strcmp(t2, "--buildpkg-split") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "source-build");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "source-build");
                             break;
                         } else if (strcmp(t2, "search") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "search");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "search");
                             break;
                         } else if (strcmp(t2, "sync") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "sync");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "sync");
                             break;
                         } else if (strcmp(t2, "-S") == 0 || strcmp(t2, "--search") == 0) {
-                            runepkg_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "search-file");
+                            utility_defensive_secure_strcpy(inferred_cmd, sizeof(inferred_cmd), "search-file");
                             break;
                         }
                         t2 = strtok(NULL, " \t");
@@ -1129,7 +1129,7 @@ void handle_binary_completion(const char *partial, const char *prev) {
     }
 
     if (inferred_cmd[0] != '\0') {
-        if (runepkg_nullmatter_is_applet(inferred_cmd)) {
+        if (utility_nullmatter_is_applet(inferred_cmd)) {
             complete_applet_args(inferred_cmd, eff_partial, eff_prev);
             return;
         }
@@ -1283,8 +1283,8 @@ void handle_binary_completion(const char *partial, const char *prev) {
                 "switch", "bootstrap", "build-toolchain", "resolve-tree", "transactions",
                 "arch-utils"
             };
-            const runepkg_applet_desc_t *applets = NULL;
-            int applet_count = runepkg_nullmatter_get_applets(&applets);
+            const utility_applet_desc_t *applets = NULL;
+            int applet_count = utility_nullmatter_get_applets(&applets);
             size_t plen_cmd = strlen(eff_partial);
             for (i = 0; i < 23; i++) {
                 if (strncmp(sub_cmds[i], eff_partial, plen_cmd) == 0) {
@@ -1305,7 +1305,7 @@ void handle_binary_completion(const char *partial, const char *prev) {
             }
         }
         if (inferred_cmd[0] != '\0') {
-            if (runepkg_nullmatter_is_applet(inferred_cmd)) {
+            if (utility_nullmatter_is_applet(inferred_cmd)) {
                 complete_applet_args(inferred_cmd, eff_partial, eff_prev);
                 return;
             }
@@ -1329,8 +1329,8 @@ void handle_binary_completion(const char *partial, const char *prev) {
             prefix_search_and_print(eff_partial);
         }
     } else if (strcmp(eff_prev, "arch-utils") == 0) {
-        const runepkg_applet_desc_t *applets = NULL;
-        int applet_count = runepkg_nullmatter_get_applets(&applets);
+        const utility_applet_desc_t *applets = NULL;
+        int applet_count = utility_nullmatter_get_applets(&applets);
         size_t plen_cmd = strlen(eff_partial);
         for (i = 0; i < applet_count; i++) {
             if (plen_cmd == 0 || strncmp(applets[i].name, eff_partial, plen_cmd) == 0) {
@@ -1400,11 +1400,11 @@ void handle_print_autopool(void) {
     print_package_data_header();
     printf("Listing consolidated autocomplete pool entries...\n");
 
-    if (!g_runepkg_db_dir) {
+    if (!g_utility_db_dir) {
         printf("Error: runepkg database directory not configured.\n");
         return;
     }
-    snprintf(index_path, sizeof(index_path), "%s/runepkg_autocomplete.bin", g_runepkg_db_dir);
+    snprintf(index_path, sizeof(index_path), "%s/utility_autocomplete.bin", g_utility_db_dir);
 
     fd = open(index_path, O_RDONLY);
     if (fd < 0) {
@@ -1479,7 +1479,7 @@ void handle_print_autopool(void) {
  * Dual-Pipeline FFI Entry Points (Called by omniash / omni_nebula.cc)
  * ============================================================================ */
 
-int runepkg_completion_query_bins(const char *prefix, runepkg_complete_cb cb, void *ctx) {
+int utility_completion_query_bins(const char *prefix, utility_complete_cb cb, void *ctx) {
     const char *path_env;
     char path_copy[4096];
     char *dir_tok;
@@ -1491,7 +1491,7 @@ int runepkg_completion_query_bins(const char *prefix, runepkg_complete_cb cb, vo
     if (!path_env || path_env[0] == '\0') return 0;
 
     plen = strlen(prefix);
-    runepkg_secure_strcpy(path_copy, sizeof(path_copy), path_env);
+    utility_defensive_secure_strcpy(path_copy, sizeof(path_copy), path_env);
 
     count = 0;
     dir_tok = strtok(path_copy, ":");
@@ -1520,17 +1520,17 @@ int runepkg_completion_query_bins(const char *prefix, runepkg_complete_cb cb, vo
     return count;
 }
 
-int runepkg_completion_query_paths(const char *partial, runepkg_complete_cb cb, void *ctx) {
+int utility_completion_query_paths(const char *partial, utility_complete_cb cb, void *ctx) {
     if (!partial || !cb) return -1;
 
     g_completion_printed_count = 0;
     g_completion_seen_count = 0;
     g_already_on_cmdline_count = 0;
-    runepkg_secure_strcpy(g_current_partial, sizeof(g_current_partial), partial);
+    utility_defensive_secure_strcpy(g_current_partial, sizeof(g_current_partial), partial);
 
-    runepkg_completion_set_callback(cb, ctx, 3 /* OMNI_CAND_PATH */);
+    utility_completion_set_callback(cb, ctx, 3 /* OMNI_CAND_PATH */);
     complete_file_paths(partial);
-    runepkg_completion_set_callback(NULL, NULL, 3 /* OMNI_CAND_PATH */);
+    utility_completion_set_callback(NULL, NULL, 3 /* OMNI_CAND_PATH */);
 
     return g_completion_printed_count;
 }

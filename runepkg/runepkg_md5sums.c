@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_md5sums.c
+- Filename:    utility_md5sums.c
 - Author:      <michkochris@gmail.com>
 - Date:        2025-05-12
 - Description: Zero-dependency standalone MD5 hashing engine (RFC 1321) for verifying package file integrity
@@ -11,8 +11,8 @@
 -
  ******************************************************************************/
 
-#include "runepkg_portable.h"
-#include "runepkg_md5sums.h"
+#include "utility_portable.h"
+#include "utility_md5sums.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -71,7 +71,7 @@ static uint8_t PADDING[64] = {
     (a) += (b); \
 }
 
-void runepkg_md5_init(runepkg_md5_ctx *ctx) {
+void utility_md5_init(utility_md5_ctx *ctx) {
     ctx->count[0] = ctx->count[1] = 0;
     ctx->state[0] = 0x67452301;
     ctx->state[1] = 0xefcdab89;
@@ -79,7 +79,7 @@ void runepkg_md5_init(runepkg_md5_ctx *ctx) {
     ctx->state[3] = 0x10325476;
 }
 
-void runepkg_md5_update(runepkg_md5_ctx *ctx, const uint8_t *input, size_t input_len) {
+void utility_md5_update(utility_md5_ctx *ctx, const uint8_t *input, size_t input_len) {
     size_t i, index, part_len;
 
     index = (size_t)((ctx->count[0] >> 3) & 0x3F);
@@ -104,7 +104,7 @@ void runepkg_md5_update(runepkg_md5_ctx *ctx, const uint8_t *input, size_t input
     memcpy(&ctx->buffer[index], &input[i], input_len - i);
 }
 
-void runepkg_md5_final(runepkg_md5_ctx *ctx, uint8_t result[16]) {
+void utility_md5_final(utility_md5_ctx *ctx, uint8_t result[16]) {
     uint8_t bits[8];
     size_t index, pad_len;
 
@@ -112,8 +112,8 @@ void runepkg_md5_final(runepkg_md5_ctx *ctx, uint8_t result[16]) {
 
     index = (size_t)((ctx->count[0] >> 3) & 0x3f);
     pad_len = (index < 56) ? (56 - index) : (120 - index);
-    runepkg_md5_update(ctx, PADDING, pad_len);
-    runepkg_md5_update(ctx, bits, 8);
+    utility_md5_update(ctx, PADDING, pad_len);
+    utility_md5_update(ctx, bits, 8);
 
     encode(result, ctx->state, 16);
 
@@ -222,9 +222,9 @@ static void decode(uint32_t *output, const uint8_t *input, size_t len) {
                     (((uint32_t)input[j+2]) << 16) | (((uint32_t)input[j+3]) << 24);
 }
 
-int runepkg_md5_file(const char *path, char output[33]) {
+int utility_md5_file(const char *path, char output[33]) {
     FILE *f;
-    runepkg_md5_ctx ctx;
+    utility_md5_ctx ctx;
     uint8_t buffer[8192];
     size_t bytes;
     uint8_t hash[16];
@@ -233,15 +233,15 @@ int runepkg_md5_file(const char *path, char output[33]) {
     f = fopen(path, "rb");
     if (!f) return -1;
 
-    runepkg_md5_init(&ctx);
+    utility_md5_init(&ctx);
 
     while (!feof(f) && !ferror(f)) {
         bytes = fread(buffer, 1, sizeof(buffer), f);
         if (bytes == 0) break;
-        runepkg_md5_update(&ctx, buffer, bytes);
+        utility_md5_update(&ctx, buffer, bytes);
     }
 
-    runepkg_md5_final(&ctx, hash);
+    utility_md5_final(&ctx, hash);
     fclose(f);
 
     for (i = 0; i < 16; i++)

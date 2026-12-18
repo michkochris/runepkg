@@ -1,5 +1,5 @@
 /******************************************************************************
-- Filename:    runepkg_handle.h
+- Filename:    utility_handle.h
 - Author:      <michkochris@gmail.com>
 - Date:        2026-08-26
 - Description: Command request handlers and lifecycle routine function declarations
@@ -11,29 +11,29 @@
 -
  ******************************************************************************/
 
-#ifndef RUNEPKG_HANDLE_H
-#define RUNEPKG_HANDLE_H
+#ifndef UTILITY_HANDLE_H
+#define UTILITY_HANDLE_H
 
-#include "runepkg_portable.h"
-#include "runepkg_pack.h"
-#include "runepkg_hash.h"
+#include "utility_portable.h"
+#include "utility_package.h"
+#include "utility_hashtable.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /* Global flags (unique to handle/cli) */
-extern bool g_verbose_mode;
-extern bool g_force_mode;
-extern bool g_debug_mode;
-extern bool g_did_install;
+extern int g_verbose_mode;
+extern int g_force_mode;
+extern int g_debug_mode;
+extern int g_did_install;
 
 /* Global state tracking table */
-extern runepkg_hash_table_t *installing_packages;
+extern utility_hash_table_t *installing_packages;
 
 /* Lifecycle */
-int runepkg_init(void);
-void runepkg_cleanup(void);
+int utility_init(void);
+void utility_cleanup(void);
 
 /* Basic Package Management */
 int print_package_data_header(void);
@@ -70,4 +70,4 @@ int handle_resolve_cross_tree(const char *pkg_name);
 }
 #endif
 
-#endif /* RUNEPKG_HANDLE_H */
+#endif /* UTILITY_HANDLE_H */

@@ -1,14 +1,14 @@
-#ifndef RUNEPKG_NULLMATTER_H
-#define RUNEPKG_NULLMATTER_H
+#ifndef UTILITY_NULLMATTER_H
+#define UTILITY_NULLMATTER_H
 
 #include "utility_nullmatter.h"
 
-typedef utility_nullmatter_ctx_t runepkg_nullmatter_ctx_t;
-typedef utility_applet_desc_t runepkg_applet_desc_t;
+typedef utility_nullmatter_ctx_t utility_nullmatter_ctx_t;
+typedef utility_applet_desc_t utility_applet_desc_t;
 
-#define runepkg_nullmatter_dispatch utility_nullmatter_dispatch
-#define runepkg_nullmatter_is_applet utility_nullmatter_is_applet
-#define runepkg_nullmatter_get_applets utility_nullmatter_get_applets
-#define runepkg_nullmatter_get_applet_flags utility_nullmatter_get_applet_flags
+#define utility_nullmatter_dispatch utility_nullmatter_dispatch
+#define utility_nullmatter_is_applet utility_nullmatter_is_applet
+#define utility_nullmatter_get_applets utility_nullmatter_get_applets
+#define utility_nullmatter_get_applet_flags utility_nullmatter_get_applet_flags
 
-#endif /* RUNEPKG_NULLMATTER_H */
+#endif /* UTILITY_NULLMATTER_H */

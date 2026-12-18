@@ -1,6 +1,6 @@
-#ifndef RUNEPKG_STORAGE_H
-#define RUNEPKG_STORAGE_H
+#ifndef UTILITY_STORAGE_H
+#define UTILITY_STORAGE_H
 
 #include "omni_storage.h"
 
-#endif /* RUNEPKG_STORAGE_H */
+#endif /* UTILITY_STORAGE_H */

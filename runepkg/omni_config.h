@@ -36,16 +36,16 @@ extern char *g_target_sysroot;
 extern char *g_target_install_dir; /* Legacy alias for g_target_sysroot */
 extern char *g_target_arch;
 extern char *g_dpkg_host;
-extern bool g_md5_checks;
-extern bool g_verify_signatures;
+extern int g_md5_checks;
+extern int g_verify_signatures;
 
-extern bool g_cleanup_extract_dirs;
-extern bool g_auto_confirm_deps;
-extern bool g_auto_confirm_siblings;
-extern bool g_asked_siblings;
-extern bool g_completion_mode;
-extern bool g_batch_mode;
-extern bool g_bootstrap_mode;
+extern int g_cleanup_extract_dirs;
+extern int g_auto_confirm_deps;
+extern int g_auto_confirm_siblings;
+extern int g_asked_siblings;
+extern int g_completion_mode;
+extern int g_batch_mode;
+extern int g_bootstrap_mode;
 extern struct utility_hash_table *g_batch_planned_packages;
 
 /* --- Target Profile & Active State --- */
@@ -138,11 +138,11 @@ int omni_config_resolve_usr_merge_path(
 );
 
 #define utility_config_resolve_path omni_config_resolve_path
-#define runepkg_config_get_effective_db_dir omni_config_get_effective_db_dir
-#define runepkg_config_get_profile_paths omni_config_get_profile_paths
-#define runepkg_config_activate_profile omni_config_activate_profile
+#define utility_config_get_effective_db_dir omni_config_get_effective_db_dir
+#define utility_config_get_profile_paths omni_config_get_profile_paths
+#define utility_config_activate_profile omni_config_activate_profile
 #define g_omni_db_dir g_utility_db_dir
-#define g_runepkg_db_dir g_utility_db_dir
-#define g_runepkg_base_dir g_utility_base_dir
+#define g_utility_db_dir g_utility_db_dir
+#define g_utility_base_dir g_utility_base_dir
 
 #endif /* OMNI_CONFIG_H */

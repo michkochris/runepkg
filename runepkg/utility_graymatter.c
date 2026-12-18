@@ -2,7 +2,7 @@
 - Filename:    utility_graymatter.c
 - Author:      <michkochris@gmail.com>
 - Date:        2026-11-28
-- Description: Clean-room ISO C89 FFI facade connecting the low-level matter rescue core to C++17 runepkg and runas
+- Description: Clean-room ISO C89 FFI facade connecting the low-level matter rescue core to C++17 utility and core
 - LICENSE:     GPLv3
 -
 - GPLv3 is the platinum shield of open source software and freedom.

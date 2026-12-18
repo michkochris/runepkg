@@ -14,7 +14,7 @@ typedef enum {
     UTILITY_DECON_ERR_BOUNDARY      = -2,
     UTILITY_DECON_ERR_ENV           = -3
 } utility_decon_status_t;
-#define RUNEPKG_DECON_OK UTILITY_DECON_OK
+#define UTILITY_DECON_OK UTILITY_DECON_OK
 
 typedef struct {
     char host_arch[64];
@@ -62,7 +62,7 @@ void utility_antimatter_purge(void);
 
 #endif /* UTILITY_ANTIMATTER_H */
 
-#ifndef runepkg_antimatter_plunger
-#define runepkg_antimatter_plunger utility_antimatter_plunger
-#define runepkg_antimatter_probe_environment utility_antimatter_probe_environment
+#ifndef utility_antimatter_plunger
+#define utility_antimatter_plunger utility_antimatter_plunger
+#define utility_antimatter_probe_environment utility_antimatter_probe_environment
 #endif
