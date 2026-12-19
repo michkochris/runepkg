@@ -22,6 +22,7 @@
 #include <sys/stat.h>
 #include <sys/ioctl.h>
 #include <dirent.h>
+#include <glob.h>
 
 #include "utility_portable.h"
 #include "omni_config.h"
@@ -482,7 +483,18 @@ int utility_main(int argc, char *argv[]) {
                         char conflict_err[512];
                         int has_conflict = 0;
 
-                        if (utility_main_hash_table) {
+                        if (g_system_install_root && strcmp(g_system_install_root, "/") != 0) {
+                            char check_target_pkg[PATH_MAX];
+                            glob_t glob_check;
+                            info = NULL;
+                            snprintf(check_target_pkg, sizeof(check_target_pkg), "%s/%s-*", g_utility_db_dir ? g_utility_db_dir : "", next_arg);
+                            if (glob(check_target_pkg, 0, NULL, &glob_check) == 0) {
+                                if (glob_check.gl_pathc > 0) {
+                                    info = (PkgInfo *)1;
+                                }
+                                globfree(&glob_check);
+                            }
+                        } else if (utility_main_hash_table) {
                             info = utility_hash_search(utility_main_hash_table, next_arg);
                         }
 
@@ -510,28 +522,11 @@ int utility_main(int argc, char *argv[]) {
                             }
                             printf("Package %s is already installed (%s). Use -f/--force to reinstall.\n", next_arg, info->version ? info->version : "unknown");
                         } else {
-#ifdef ENABLE_CPP_FFI
-                            if (has_conflict && g_force_mode) {
-                                printf("\033[1;33m[override]\033[0m Overriding conflict: %s\n", conflict_err);
-                            }
-                            if (utility_repo_package_exists(next_arg)) {
-                                if (repo_pkg_count < MAX_COLLECTED_PKGS) {
-                                    repo_pkgs[repo_pkg_count++] = next_arg;
-                                }
+                            if (handle_install_repo_or_file(next_arg) == 0) {
+                                g_did_install = 1;
                             } else {
-                                if (strchr(next_arg, '.') || strchr(next_arg, '/')) {
-                                    fprintf(stderr, "\033[1;31mError:\033[0m File '%s' not found.\n", next_arg);
-                                    cli_failed = 1;
-                                } else {
-                                    if (repo_pkg_count < MAX_COLLECTED_PKGS) {
-                                        repo_pkgs[repo_pkg_count++] = next_arg;
-                                    }
-                                }
+                                cli_failed = 1;
                             }
-#else
-                            fprintf(stderr, "Error: File '%s' not found.\n", next_arg);
-                            cli_failed = 1;
-#endif
                         }
                         if (repo_ver) {
                             free(repo_ver);
@@ -938,12 +933,7 @@ int utility_main(int argc, char *argv[]) {
                 }
             }
         } else if (strcmp(argv[i], "update") == 0) {
-#ifdef ENABLE_CPP_FFI
             utility_update();
-#else
-            printf("Notice: Repository synchronization requires a C++ build with networking enabled.\n");
-            printf("Rebuild with 'make all' to enable this feature.\n");
-#endif
         } else if (strcmp(argv[i], "sync") == 0) {
             TransactionContext tx_ctx;
             if (utility_fsm_init(&tx_ctx, "sync", "1.0") == 0) {

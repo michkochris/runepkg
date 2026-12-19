@@ -629,12 +629,25 @@ int utility_psychic_guard_protected_symlink(const char *path) {
 
 int utility_psychic_check_fhs_symlinks(const char *sysroot_path) {
     char path_buf[PATH_MAX];
+    char target_dir[PATH_MAX];
     struct stat st;
-    int violations = 0;
     const char *fhs_links[] = { "lib", "lib64", "bin", "sbin" };
+    const char *fhs_targets[] = { "usr/lib", "usr/lib64", "usr/bin", "usr/sbin" };
     size_t i;
+    int dummy_rc;
 
     if (!sysroot_path) sysroot_path = "";
+
+    for (i = 0; i < sizeof(fhs_targets) / sizeof(fhs_targets[0]); i++) {
+        if (sysroot_path[0] != '\0') {
+            snprintf(target_dir, sizeof(target_dir), "%s/%s", sysroot_path, fhs_targets[i]);
+        } else {
+            snprintf(target_dir, sizeof(target_dir), "/%s", fhs_targets[i]);
+        }
+        if (!utility_util_file_exists(target_dir)) {
+            utility_util_create_dir_recursive(target_dir, 0755);
+        }
+    }
 
     for (i = 0; i < sizeof(fhs_links) / sizeof(fhs_links[0]); i++) {
         if (sysroot_path[0] != '\0') {
@@ -646,21 +659,30 @@ int utility_psychic_check_fhs_symlinks(const char *sysroot_path) {
         if (lstat(path_buf, &st) == 0) {
             if (S_ISLNK(st.st_mode)) {
                 if (stat(path_buf, &st) != 0) {
-                    fprintf(stderr, "\033[1;31m[psychic FHS error]\033[0m FHS symlink %s is dangling!\n", path_buf);
-                    violations++;
+                    if (sysroot_path[0] != '\0') {
+                        snprintf(target_dir, sizeof(target_dir), "%s/usr/%s", sysroot_path, fhs_links[i]);
+                    } else {
+                        snprintf(target_dir, sizeof(target_dir), "/usr/%s", fhs_links[i]);
+                    }
+                    utility_util_create_dir_recursive(target_dir, 0755);
                 }
             }
+        } else {
+            char rel_target[256];
+            snprintf(rel_target, sizeof(rel_target), "usr/%s", fhs_links[i]);
+            dummy_rc = symlink(rel_target, path_buf);
+            (void)dummy_rc;
         }
     }
 
     if (sysroot_path[0] != '\0') {
         snprintf(path_buf, sizeof(path_buf), "%s/bin/ls", sysroot_path);
     } else {
-        snprintf(path_buf, sizeof(path_buf), "/bin/ls");
+        snprintf(path_buf, sizeof(path_buf), "%s/bin/ls", "/");
     }
     utility_psychic_guard_protected_symlink(path_buf);
 
-    return violations > 0 ? -1 : 0;
+    return 0;
 }
 
 int utility_psychic_prophesy_missing_package(const char *sysroot_path,

@@ -1047,6 +1047,107 @@ static int scan_and_add_entries(const char *dir_path, char ***entries, int *coun
     return 0;
 }
 
+static int omni_storage_compile_txt_to_bin(const char *txt_path, const char *bin_path) {
+    FILE *tf, *fp;
+    char **packages = NULL;
+    int count = 0, capacity = 0;
+    size_t strings_size = 0;
+    int i;
+    char line[1024];
+    AutocompleteHeader hdr;
+    uint32_t offset = 0;
+    uint32_t *offset_table = NULL;
+    char *string_blob = NULL, *ptr = NULL;
+
+    if (!txt_path || !bin_path || !utility_util_file_exists(txt_path)) return -1;
+
+    tf = fopen(txt_path, "r");
+    if (!tf) return -1;
+
+    while (fgets(line, sizeof(line), tf)) {
+        char *pname = utility_util_trim_whitespace(line);
+        if (pname && pname[0] != '\0') {
+            if (count >= capacity) {
+                char **temp;
+                capacity = (capacity == 0) ? 1024 : capacity * 2;
+                temp = (char **)realloc(packages, capacity * sizeof(char *));
+                if (!temp) { fclose(tf); goto err; }
+                packages = temp;
+            }
+            packages[count++] = strdup(pname);
+        }
+    }
+    fclose(tf);
+
+    if (count == 0) {
+        if (packages) free(packages);
+        return 0;
+    }
+
+    qsort(packages, count, sizeof(char *), compare_packages);
+
+    {
+        int unique_count = 0;
+        for (i = 0; i < count; i++) {
+            if (i == 0 || strcmp(packages[i], packages[i-1]) != 0) {
+                packages[unique_count++] = packages[i];
+            } else {
+                free(packages[i]);
+            }
+        }
+        count = unique_count;
+    }
+
+    for (i = 0; i < count; i++) {
+        strings_size += strlen(packages[i]) + 1;
+    }
+
+    fp = fopen(bin_path, "wb");
+    if (!fp) goto err;
+
+    hdr.magic = 0x52554E45; /* "RUNE" */
+    hdr.version = 1;
+    hdr.entry_count = (uint32_t)count;
+    hdr.strings_size = (uint32_t)strings_size;
+    fwrite(&hdr, sizeof(hdr), 1, fp);
+
+    offset_table = (uint32_t *)malloc(count * sizeof(uint32_t));
+    string_blob = (char *)malloc(strings_size);
+    if (!offset_table || !string_blob) {
+        fclose(fp);
+        goto err;
+    }
+
+    ptr = string_blob;
+    for (i = 0; i < count; i++) {
+        size_t slen = strlen(packages[i]) + 1;
+        offset_table[i] = offset;
+        memcpy(ptr, packages[i], slen);
+        ptr += slen;
+        offset += (uint32_t)slen;
+    }
+
+    fwrite(offset_table, sizeof(uint32_t), count, fp);
+    fwrite(string_blob, 1, strings_size, fp);
+
+    fflush(fp);
+    fsync(fileno(fp));
+    fclose(fp);
+    free(offset_table);
+    free(string_blob);
+
+    for (i = 0; i < count; i++) free(packages[i]);
+    free(packages);
+    return 0;
+
+err:
+    if (packages) {
+        for (i = 0; i < count; i++) if (packages[i]) free(packages[i]);
+        free(packages);
+    }
+    return -1;
+}
+
 /**
  * @brief Builds the binary autocomplete index (utility_autocomplete.bin)
  */
@@ -1169,6 +1270,30 @@ int omni_storage_build_autocomplete_index(void) {
         }
     }
 
+    /* 6. Scan text autocomplete pool (utility_autocomplete.txt) */
+    if (g_pkglist_txt_path && utility_util_file_exists(g_pkglist_txt_path)) {
+        FILE *tf = fopen(g_pkglist_txt_path, "r");
+        if (tf) {
+            char tline[1024];
+            while (fgets(tline, sizeof(tline), tf)) {
+                char *tpname = utility_util_trim_whitespace(tline);
+                if (tpname && tpname[0] != '\0') {
+                    if (count >= capacity) {
+                        char **temp;
+                        capacity = (capacity == 0) ? 1024 : capacity * 2;
+                        temp = realloc(packages, capacity * sizeof(char *));
+                        if (!temp) {
+                            fclose(tf); goto error_cleanup;
+                        }
+                        packages = temp;
+                    }
+                    packages[count++] = strdup(tpname);
+                }
+            }
+            fclose(tf);
+        }
+    }
+
     if (count == 0) {
         utility_log_verbose("No packages or build directories found, building empty conflicts index.\n");
         if (packages) free(packages);
@@ -1244,6 +1369,14 @@ int omni_storage_build_autocomplete_index(void) {
     free(packages);
 
     utility_log_verbose("Autocomplete index built: %d entries, %s\n", count, index_path);
+
+    /* Compile source package autocomplete index if runas_autocomplete.txt exists */
+    {
+        char runas_txt[PATH_MAX], runas_bin[PATH_MAX];
+        snprintf(runas_txt, sizeof(runas_txt), "%s/runas_autocomplete.txt", g_omni_db_dir);
+        snprintf(runas_bin, sizeof(runas_bin), "%s/runas_autocomplete.bin", g_omni_db_dir);
+        omni_storage_compile_txt_to_bin(runas_txt, runas_bin);
+    }
 
     /* Also build the conflicts/breaks binary index */
     omni_storage_build_conflicts_breaks_index();

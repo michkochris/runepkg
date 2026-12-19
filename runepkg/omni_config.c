@@ -662,28 +662,31 @@ void omni_config_register_directory(const char *config_path) {
 
 char *utility_get_config_file_path(void) {
     char *env_config_path;
-    char *registry_config_path;
     const char *system_config_path = "/etc/runepkg/runepkgconfig";
     const char *home = getenv("HOME");
 
-    env_config_path = getenv("UTILITY_CONFIG_PATH");
+    /* 1. Environment Variable Override */
+    env_config_path = getenv("RUNEPKG_CONFIG_PATH");
+    if (!env_config_path) {
+        env_config_path = getenv("UTILITY_CONFIG_PATH");
+    }
     if (env_config_path && utility_util_file_exists(env_config_path)) {
         return strdup(env_config_path);
     }
 
-    registry_config_path = omni_config_find_in_registry();
-    if (registry_config_path && utility_util_file_exists(registry_config_path)) {
-        return registry_config_path;
-    }
-    free(registry_config_path);
-
+    /* 2. Primary System Config File */
     if (utility_util_file_exists(system_config_path)) {
         return strdup(system_config_path);
     }
 
+    /* 3. User Home Configuration Override */
     if (home) {
         char user_path[PATH_MAX];
         snprintf(user_path, sizeof(user_path), "%s/.runepkg.conf", home);
+        if (utility_util_file_exists(user_path)) {
+            return strdup(user_path);
+        }
+        snprintf(user_path, sizeof(user_path), "%s/.config/runepkg/runepkgconfig", home);
         if (utility_util_file_exists(user_path)) {
             return strdup(user_path);
         }
@@ -718,8 +721,17 @@ int omni_config_load(void) {
         char *cleanup_val, *md5_checks_val, *verify_sigs_val;
         omni_config_cleanup();
         g_utility_base_dir = utility_util_get_config_value(config_file_path, "utility_dir", '=');
+        if (!g_utility_base_dir) {
+            g_utility_base_dir = utility_util_get_config_value(config_file_path, "runepkg_dir", '=');
+        }
         g_control_dir = utility_util_get_config_value(config_file_path, "control_dir", '=');
+        if (!g_control_dir && g_utility_base_dir) {
+            g_control_dir = utility_util_concat_path(g_utility_base_dir, "control_dir");
+        }
         g_utility_db_dir = utility_util_get_config_value(config_file_path, "utility_db", '=');
+        if (!g_utility_db_dir) {
+            g_utility_db_dir = utility_util_get_config_value(config_file_path, "runepkg_db", '=');
+        }
         g_install_dir_internal = utility_util_get_config_value(config_file_path, "install_dir", '=');
         if (!g_install_dir_internal) {
             g_install_dir_internal = strdup("/");

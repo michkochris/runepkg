@@ -1142,10 +1142,22 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                     PkgInfo *in_flight = installing_packages ? utility_hash_search(installing_packages, curr_deps[j]->package) : NULL;
                     int satisfied = 0;
 
+                    int is_sysroot = (g_system_install_root && strcmp(g_system_install_root, "/") != 0);
+
                     /* Check all possible sources of the package info and see if any satisfy the constraint */
-                    if (installed && installed->version) {
-                        if (!curr_deps[j]->constraint || utility_util_check_version_constraint(installed->version, curr_deps[j]->constraint) == 1) {
-                            satisfied = 1;
+                    if (is_sysroot) {
+                        char target_pkg_check[PATH_MAX];
+                        glob_t glob_db;
+                        snprintf(target_pkg_check, sizeof(target_pkg_check), "%s/%s*", g_utility_db_dir ? g_utility_db_dir : "", curr_deps[j]->package);
+                        if (glob(target_pkg_check, 0, NULL, &glob_db) == 0) {
+                            if (glob_db.gl_pathc > 0) satisfied = 1;
+                            globfree(&glob_db);
+                        }
+                    } else {
+                        if (installed && installed->version) {
+                            if (!curr_deps[j]->constraint || utility_util_check_version_constraint(installed->version, curr_deps[j]->constraint) == 1) {
+                                satisfied = 1;
+                            }
                         }
                     }
 
@@ -1196,8 +1208,16 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
 
             if (num_unsatisfied > 0) {
                 int try_repo_flag = 0;
-#ifdef ENABLE_CPP_FFI
-                if (is_top_level && !g_batch_mode) {
+
+                /* Automatic sysroot bootstrap mode: auto-fetch dependencies for alternate install locations */
+                if (g_system_install_root && strcmp(g_system_install_root, "/") != 0) {
+                    try_repo_flag = 1;
+                    g_auto_confirm_deps = 1;
+                    g_auto_confirm_siblings = 1;
+                    printf("\033[1;35m[sysroot bootstrap]\033[0m Target sysroot '%s' active: auto-resolving dependency tree for %s...\n", g_system_install_root, pkg_info.package_name ? pkg_info.package_name : "package");
+                }
+
+                if (is_top_level && !g_batch_mode && !try_repo_flag) {
                     int k;
                     printf("\033[1;33m[dependencies]\033[0m The following dependencies are missing for %s:\n", pkg_info.package_name);
                     for(k=0; k<num_unsatisfied; k++){
@@ -1206,7 +1226,10 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
 
                     {
                         char index_path[PATH_MAX];
-                        snprintf(index_path, sizeof(index_path), "%s/repo_index.bin", g_utility_db_dir);
+                        snprintf(index_path, sizeof(index_path), "%s/utility_autocomplete.bin", g_utility_db_dir);
+                        if (!utility_util_file_exists(index_path)) {
+                            snprintf(index_path, sizeof(index_path), "%s/utility_autocomplete.txt", g_utility_db_dir);
+                        }
                         if (utility_util_file_exists(index_path)) {
                             printf("Would you like to attempt to download and install them from repositories? [\033[1;33my\033[0m/\033[1;33mN\033[0m] ");
                             fflush(stdout);
@@ -1226,25 +1249,16 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                 } else if (g_auto_confirm_deps) {
                     try_repo_flag = 1;
                 }
-#endif
 
                 if (try_repo_flag) {
                     int all_ok = 1;
                     int k;
                     for(k=0; k<num_unsatisfied; k++) {
-#ifdef ENABLE_CPP_FFI
-                        if (utility_hash_search(utility_main_hash_table, unsatisfied[k]->package)) continue;
-                        if (is_package_provided_by_table(utility_main_hash_table, unsatisfied[k]->package)) continue;
                         if (installing_packages && utility_hash_search(installing_packages, unsatisfied[k]->package)) continue;
 
-                        {
-                            char *path = utility_repo_download(unsatisfied[k]->package, 1);
-                            if (path) {
-                                if (handle_install_internal(path, 0) != 0) all_ok = 0;
-                                free(path);
-                            } else all_ok = 0;
+                        if (handle_install_repo_or_file(unsatisfied[k]->package) != 0) {
+                            all_ok = 0;
                         }
-#endif
                     }
                     if (all_ok) {
                         for(k=0; k<num_unsatisfied; k++){

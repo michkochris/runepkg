@@ -145,7 +145,8 @@ C_SOURCES = runepkg_cli.c runepkg_handle.c omni_config.c utility_utilities.c \
             utility_redmatter.c utility_protomatter.c utility_graymatter.c utility_digestion.c \
             utility_cpio.c utility_zstd.c \
             utility_tri_pkg.c utility_tri_pkg_dep.c utility_tri_pkg_deb.c \
-            utility_tri_pkg_alpm.c utility_tri_pkg_rpm.c
+            utility_tri_pkg_alpm.c utility_tri_pkg_rpm.c \
+            omni_beacon.c omni_http_fsm.c omni_stream.c
 
 ifeq ($(WITH_CPP),1)
   override CFLAGS   += -DENABLE_CPP_FFI
@@ -288,25 +289,38 @@ clean-forge:
 
 clean-all: clean clean-extended clean-forge
 
-install:
+install: all
 	@echo "$(CYAN)Installing $(TARGET) to $(DESTDIR)$(PREFIX)/bin...$(RESET)"
 	$(Q)mkdir -p $(DESTDIR)$(PREFIX)/bin
-	$(Q)cp $(TARGET) $(DESTDIR)$(PREFIX)/bin/$(TARGET)
-	$(Q)chmod 755 $(DESTDIR)$(PREFIX)/bin/$(TARGET)
+	@if [ -f $(BIN_DIR)/$(TARGET) ]; then \
+		cp -f $(BIN_DIR)/$(TARGET) $(DESTDIR)$(PREFIX)/bin/$(TARGET); \
+		chmod 755 $(DESTDIR)$(PREFIX)/bin/$(TARGET); \
+	elif [ -f $(TARGET) ]; then \
+		cp -f $(TARGET) $(DESTDIR)$(PREFIX)/bin/$(TARGET); \
+		chmod 755 $(DESTDIR)$(PREFIX)/bin/$(TARGET); \
+	fi
+	@if [ -f $(BIN_DIR)/$(RUNAS_TARGET) ]; then \
+		echo "$(CYAN)Installing $(RUNAS_TARGET) to $(DESTDIR)$(PREFIX)/bin...$(RESET)"; \
+		cp -f $(BIN_DIR)/$(RUNAS_TARGET) $(DESTDIR)$(PREFIX)/bin/$(RUNAS_TARGET); \
+		chmod 755 $(DESTDIR)$(PREFIX)/bin/$(RUNAS_TARGET); \
+	elif [ -f $(RUNAS_TARGET) ]; then \
+		cp -f $(RUNAS_TARGET) $(DESTDIR)$(PREFIX)/bin/$(RUNAS_TARGET); \
+		chmod 755 $(DESTDIR)$(PREFIX)/bin/$(RUNAS_TARGET); \
+	fi
 	@if [ -f runepkgconfig ]; then \
-       if [ "$(shell id -u)" = "0" ] || [ -w "$(DESTDIR)$(ETCDIR)" ] 2>/dev/null; then \
-          echo "$(CYAN)Installing configuration to $(DESTDIR)$(ETCDIR)/runepkg...$(RESET)"; \
-          mkdir -p $(DESTDIR)$(ETCDIR)/runepkg; \
-          cp runepkgconfig $(DESTDIR)$(ETCDIR)/runepkg/runepkgconfig; \
-          chmod 644 $(DESTDIR)$(ETCDIR)/runepkg/runepkgconfig; \
-          if [ -d targets ]; then \
-             echo "$(CYAN)Installing target profiles...$(RESET)"; \
-             mkdir -p $(DESTDIR)$(ETCDIR)/runepkg/targets; \
-             cp targets/*.conf $(DESTDIR)$(ETCDIR)/runepkg/targets/ 2>/dev/null || true; \
-             chmod 644 $(DESTDIR)$(ETCDIR)/runepkg/targets/*.conf 2>/dev/null || true; \
-          fi; \
-       fi; \
-    fi
+		if [ "$(shell id -u)" = "0" ] || [ -w "$(DESTDIR)$(ETCDIR)" ] 2>/dev/null; then \
+			echo "$(CYAN)Installing configuration to $(DESTDIR)$(ETCDIR)/runepkg...$(RESET)"; \
+			mkdir -p $(DESTDIR)$(ETCDIR)/runepkg; \
+			cp runepkgconfig $(DESTDIR)$(ETCDIR)/runepkg/runepkgconfig; \
+			chmod 644 $(DESTDIR)$(ETCDIR)/runepkg/runepkgconfig; \
+			if [ -d targets ]; then \
+				echo "$(CYAN)Installing target profiles...$(RESET)"; \
+				mkdir -p $(DESTDIR)$(ETCDIR)/runepkg/targets; \
+				cp targets/*.conf $(DESTDIR)$(ETCDIR)/runepkg/targets/ 2>/dev/null || true; \
+				chmod 644 $(DESTDIR)$(ETCDIR)/runepkg/targets/*.conf 2>/dev/null || true; \
+			fi; \
+		fi; \
+	fi
 	@echo "$(GREEN)🧙 runepkg installation complete!$(RESET)"
 
 install-target-rules:

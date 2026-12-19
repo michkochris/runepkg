@@ -31,6 +31,10 @@
 #include <sys/mman.h>
 #include <fcntl.h>
 
+#ifdef RUNEPKG_HAVE_ZLIB
+#include <zlib.h>
+#endif
+
 #include "utility_portable.h"
 #include "utility_defensive.h"
 #include "omni_state.h"
@@ -40,6 +44,8 @@
 #include "utility_hashtable.h"
 #include "omni_storage.h"
 #include "runepkg_util.h"
+#include "utility_tri_pkg.h"
+#include "omni_bridge.h"
 #include "utility_digestion.h"
 #include "runepkg_crypto.h"
 #include "utility_host.h"
@@ -982,10 +988,99 @@ void handle_print_pkglist_file(void) {
     else printf("  Binary file: (not set)\n");
 }
 
-void handle_update_pkglist(void) {
+static void scan_lists_packages(const char *lists_dir, const char *file_pattern, char ***packages_out, int *count_out) {
+    DIR *dir;
+    struct dirent *entry;
+    char path[PATH_MAX * 2];
+    char line[1024];
+    char *pname = NULL;
+    char *dup_p = NULL;
+    char **temp_p = NULL;
+#ifdef RUNEPKG_HAVE_ZLIB
+    gzFile gz = NULL;
+#endif
+
+    if (!lists_dir || !utility_util_is_directory(lists_dir)) return;
+
+    dir = opendir(lists_dir);
+    if (!dir) return;
+
+    while ((entry = readdir(dir)) != NULL) {
+        if (entry->d_name[0] == '.') continue;
+        if (strstr(entry->d_name, file_pattern ? file_pattern : "Packages") != NULL) {
+            strcpy(path, lists_dir);
+            strcat(path, "/");
+            strcat(path, entry->d_name);
+#ifdef RUNEPKG_HAVE_ZLIB
+            gz = gzopen(path, "rb");
+            if (gz) {
+                while (gzgets(gz, line, sizeof(line)) != NULL) {
+                    if (strncmp(line, "Package: ", 9) == 0) {
+                        pname = utility_util_trim_whitespace(line + 9);
+                        if (pname && pname[0] != '\0') {
+                            dup_p = strdup(pname);
+                            if (dup_p) {
+                                temp_p = (char **)realloc(*packages_out, (*count_out + 1) * sizeof(char *));
+                                if (temp_p) {
+                                    *packages_out = temp_p;
+                                    (*packages_out)[(*count_out)++] = dup_p;
+                                } else {
+                                    free(dup_p);
+                                }
+                            }
+                        }
+                    }
+                }
+                gzclose(gz);
+            }
+#endif
+        }
+    }
+    closedir(dir);
+}
+
+static void write_and_sort_pkglist(const char *txt_path, char **packages, int count) {
     FILE *txt_file;
-    char **packages = NULL;
-    int count = 0;
+    int i;
+    int unique_count = 0;
+
+    if (!txt_path || !packages || count <= 0) return;
+
+    txt_file = fopen(txt_path, "w");
+    if (!txt_file) return;
+
+    qsort(packages, count, sizeof(char *), compare_pkgs);
+
+    for (i = 0; i < count; i++) {
+        if (!packages[i]) continue;
+        if (unique_count == 0 || strcmp(packages[i], packages[unique_count - 1]) != 0) {
+            packages[unique_count++] = packages[i];
+        } else {
+            free(packages[i]);
+        }
+    }
+
+    for (i = 0; i < unique_count; i++) {
+        if (packages[i]) {
+            fprintf(txt_file, "%s\n", packages[i]);
+            free(packages[i]);
+        }
+    }
+
+    fflush(txt_file);
+    fsync(fileno(txt_file));
+    fclose(txt_file);
+}
+
+void handle_update_pkglist(void) {
+    char **bin_packages = NULL;
+    char **src_packages = NULL;
+    int bin_count = 0;
+    int src_count = 0;
+    char runas_txt_path[PATH_MAX];
+    char lists_dir[PATH_MAX];
+    DIR *dir;
+    struct dirent *entry;
     char *dup;
     char **temp;
 
@@ -993,16 +1088,15 @@ void handle_update_pkglist(void) {
         return;
     }
 
-    txt_file = fopen(g_pkglist_txt_path, "w");
-    if (!txt_file) {
-        fprintf(stderr, "Error: Cannot open utility_autocomplete.txt for writing: %s\n", g_pkglist_txt_path);
-        return;
-    }
+    snprintf(runas_txt_path, sizeof(runas_txt_path), "%s/runas_autocomplete.txt", g_utility_db_dir ? g_utility_db_dir : "/srv/lib/runepkg_dir/runepkg_db");
 
     if (g_utility_db_dir) {
-        DIR *dir = opendir(g_utility_db_dir);
+        snprintf(lists_dir, sizeof(lists_dir), "%s/lists", g_utility_db_dir);
+        scan_lists_packages(lists_dir, "Packages", &bin_packages, &bin_count);
+        scan_lists_packages(lists_dir, "Sources", &src_packages, &src_count);
+
+        dir = opendir(g_utility_db_dir);
         if (dir) {
-            struct dirent *entry;
             while ((entry = readdir(dir)) != NULL) {
                 if (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN) continue;
                 if (strcmp(entry->d_name, ".") == 0 ||
@@ -1011,10 +1105,10 @@ void handle_update_pkglist(void) {
 
                 dup = strdup(entry->d_name);
                 if (dup) {
-                    temp = realloc(packages, (count + 1) * sizeof(char *));
+                    temp = realloc(bin_packages, (bin_count + 1) * sizeof(char *));
                     if (temp) {
-                        packages = temp;
-                        packages[count++] = dup;
+                        bin_packages = temp;
+                        bin_packages[bin_count++] = dup;
                     } else {
                         free(dup);
                     }
@@ -1025,19 +1119,18 @@ void handle_update_pkglist(void) {
     }
 
     if (g_build_dir) {
-        DIR *dir = opendir(g_build_dir);
+        dir = opendir(g_build_dir);
         if (dir) {
-            struct dirent *entry;
             while ((entry = readdir(dir)) != NULL) {
                 if (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN) continue;
                 if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
 
                 dup = strdup(entry->d_name);
                 if (dup) {
-                    temp = realloc(packages, (count + 1) * sizeof(char *));
+                    temp = realloc(bin_packages, (bin_count + 1) * sizeof(char *));
                     if (temp) {
-                        packages = temp;
-                        packages[count++] = dup;
+                        bin_packages = temp;
+                        bin_packages[bin_count++] = dup;
                     } else {
                         free(dup);
                     }
@@ -1047,48 +1140,15 @@ void handle_update_pkglist(void) {
         }
     }
 
-    if (count > 0 && packages) {
-        int i;
-        int unique_count = 0;
+    write_and_sort_pkglist(g_pkglist_txt_path, bin_packages, bin_count);
+    free(bin_packages);
 
-        qsort(packages, count, sizeof(char *), compare_pkgs);
-
-        for (i = 0; i < count; i++) {
-            if (!packages[i]) continue;
-            if (unique_count == 0 || strcmp(packages[i], packages[unique_count - 1]) != 0) {
-                packages[unique_count++] = packages[i];
-            } else {
-                free(packages[i]);
-            }
-        }
-        count = unique_count;
-
-        for (i = 0; i < count; i++) {
-            if (!packages[i]) continue;
-            if (g_build_dir) {
-                char *full = utility_util_concat_path(g_build_dir, packages[i]);
-                if (full) {
-                    struct stat st;
-                    if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) {
-                        fprintf(txt_file, "%s\n", full);
-                        free(full);
-                        free(packages[i]);
-                        continue;
-                    }
-                    free(full);
-                }
-            }
-            fprintf(txt_file, "%s\n", packages[i]);
-            free(packages[i]);
-        }
-        free(packages);
-    } else if (packages) {
-        free(packages);
+    if (src_count > 0 && src_packages) {
+        write_and_sort_pkglist(runas_txt_path, src_packages, src_count);
+        free(src_packages);
+    } else if (src_packages) {
+        free(src_packages);
     }
-
-    fflush(txt_file);
-    fsync(fileno(txt_file));
-    fclose(txt_file);
 
     if (utility_storage_build_autocomplete_index() != 0) {
         utility_log_verbose("Warning: Failed to build binary autocomplete index.\n");
@@ -1220,22 +1280,171 @@ int handle_build(const char *source_dir, const char *output_name) {
     }
 }
 
+static int count_packages_files(const char *dir_path) {
+    DIR *dir;
+    struct dirent *entry;
+    int count = 0;
+    if (!dir_path || !utility_util_is_directory(dir_path)) return 0;
+    dir = opendir(dir_path);
+    if (!dir) return 0;
+    while ((entry = readdir(dir)) != NULL) {
+        if (strstr(entry->d_name, "Packages") != NULL) {
+            count++;
+        }
+    }
+    closedir(dir);
+    return count;
+}
+
 /* -------------------------------------------------------------------------- */
 /* 70k+ Repository Graph Resolver & Harvester Handlers                         */
 /* -------------------------------------------------------------------------- */
+char **parse_depends(const char *depends);
+
+static void clean_package_name(const char *raw_pkg, char *out_pkg, size_t out_sz) {
+    char *colon, *paren, *space;
+    if (!raw_pkg || !out_pkg || out_sz == 0) return;
+
+    strncpy(out_pkg, raw_pkg, out_sz - 1);
+    out_pkg[out_sz - 1] = '\0';
+
+    colon = strchr(out_pkg, ':');
+    if (colon) *colon = '\0';
+
+    paren = strchr(out_pkg, '(');
+    if (paren) *paren = '\0';
+
+    space = strchr(out_pkg, ' ');
+    if (space) *space = '\0';
+
+    utility_util_trim_whitespace(out_pkg);
+}
+
+static void resolve_tree_recursive(const char *pkg_name, const char *prefix, int is_last, int depth, utility_hash_table_t *seen_table) {
+    char clean_pkg[256];
+    char cur_ver[128];
+    char cur_deps[2048];
+    char child_prefix[512];
+    int found = 0;
+    DIR *dir;
+    struct dirent *entry;
+    char path[PATH_MAX * 2];
+    char line[2048];
+    const char *eff_db;
+    char lists_dir[PATH_MAX];
+    char *trimmed;
+    PkgInfo dummy_info;
+#ifdef RUNEPKG_HAVE_ZLIB
+    gzFile gz = NULL;
+#endif
+
+    if (!pkg_name || pkg_name[0] == '\0' || depth > 8) return;
+
+    clean_package_name(pkg_name, clean_pkg, sizeof(clean_pkg));
+    if (clean_pkg[0] == '\0') return;
+
+    if (seen_table && utility_hash_search(seen_table, clean_pkg)) {
+        printf("%s%s\033[1;36m%s\033[0m \033[1;33m(already listed)\033[0m\n", prefix, is_last ? "└── " : "├── ", clean_pkg);
+        return;
+    }
+    if (seen_table) {
+        memset(&dummy_info, 0, sizeof(dummy_info));
+        dummy_info.package_name = clean_pkg;
+        utility_hash_add_package(seen_table, &dummy_info);
+    }
+
+    eff_db = omni_config_get_effective_db_dir();
+    snprintf(lists_dir, sizeof(lists_dir), "%s/lists", eff_db ? eff_db : "/srv/lib/runepkg_dir/runepkg_db");
+    if (count_packages_files(lists_dir) == 0) {
+        snprintf(lists_dir, sizeof(lists_dir), "/srv/lib/runepkg_dir/runepkg_db/lists");
+    }
+
+    cur_ver[0] = '\0';
+    cur_deps[0] = '\0';
+
+    dir = opendir(lists_dir);
+    if (dir) {
+        while ((entry = readdir(dir)) != NULL && !found) {
+            if (entry->d_name[0] == '.') continue;
+            if (strstr(entry->d_name, "Packages") != NULL) {
+                strcpy(path, lists_dir);
+                strcat(path, "/");
+                strcat(path, entry->d_name);
+
+#ifdef RUNEPKG_HAVE_ZLIB
+                gz = gzopen(path, "rb");
+                if (gz) {
+                    while (gzgets(gz, line, sizeof(line)) != NULL) {
+                        if (strncmp(line, "Package: ", 9) == 0) {
+                            if (found) break;
+                            trimmed = utility_util_trim_whitespace(line + 9);
+                            if (strcmp(trimmed, clean_pkg) == 0) {
+                                found = 1;
+                            }
+                        } else if (found) {
+                            if (line[0] == '\n' || line[0] == '\r') {
+                                break;
+                            }
+                            trimmed = utility_util_trim_whitespace(line);
+                            if (strncmp(trimmed, "Version: ", 9) == 0) {
+                                strncpy(cur_ver, trimmed + 9, sizeof(cur_ver) - 1);
+                                cur_ver[sizeof(cur_ver) - 1] = '\0';
+                            } else if (strncmp(trimmed, "Depends: ", 9) == 0) {
+                                strncpy(cur_deps, trimmed + 9, sizeof(cur_deps) - 1);
+                                cur_deps[sizeof(cur_deps) - 1] = '\0';
+                            }
+                        }
+                    }
+                    gzclose(gz);
+                }
+#endif
+            }
+        }
+        closedir(dir);
+    }
+
+    printf("%s%s\033[1;36m%s\033[0m%s%s%s\n", prefix, is_last ? "└── " : "├── ", clean_pkg,
+           cur_ver[0] ? " (" : "", cur_ver[0] ? cur_ver : "", cur_ver[0] ? ")" : "");
+
+    if (cur_deps[0] != '\0') {
+        char **parsed_deps = parse_depends(cur_deps);
+        if (parsed_deps) {
+            int dcount = 0;
+            int k;
+            while (parsed_deps[dcount]) dcount++;
+
+            snprintf(child_prefix, sizeof(child_prefix), "%s%s", prefix, is_last ? "    " : "│   ");
+
+            for (k = 0; k < dcount; k++) {
+                if (parsed_deps[k] && parsed_deps[k][0] != '\0') {
+                    resolve_tree_recursive(parsed_deps[k], child_prefix, (k == dcount - 1), depth + 1, seen_table);
+                    free(parsed_deps[k]);
+                }
+            }
+            free(parsed_deps);
+        }
+    }
+}
+
 int handle_resolve_tree(const char *pkg_name) {
-#ifdef ENABLE_CPP_FFI
-    if (!pkg_name) {
+    utility_hash_table_t *seen_table;
+
+    if (!pkg_name || pkg_name[0] == '\0') {
         printf("Error: resolve-tree requires a target package name.\n");
         return -1;
     }
-    return utility_resolver_dump_tree(pkg_name);
-#else
-    (void)pkg_name;
-    printf("Notice: Target dependency resolver requires a C++ build with FFI enabled.\n");
-    printf("Rebuild with 'make all' to enable this feature.\n");
-    return -1;
-#endif
+
+    if (g_system_install_root) {
+        utility_psychic_check_fhs_symlinks(g_system_install_root);
+    }
+
+    printf("\033[1;34m[tree]\033[0m Dependency Visualization for \033[1;32m%s\033[0m:\n", pkg_name);
+
+    seen_table = utility_hash_create_table(256);
+    resolve_tree_recursive(pkg_name, "", 1, 0, seen_table);
+    if (seen_table) utility_hash_destroy_table(seen_table);
+
+    return 0;
 }
 
 int handle_resolve_build_tree(const char *pkg_name) {
@@ -1428,4 +1637,273 @@ void handle_verify_package(const char *package_name) {
     printf("\033[1;34m[security]\033[0m Initiating cryptographic audit for %s...\n", package_name);
     printf("Status: GPG Verification is active.\n");
     printf("Please provide a signed source or repository index for verification.\n");
+}
+
+static size_t runepkg_file_write_sink(const uint8_t *data, size_t len, void *user_data) {
+    FILE *f = (FILE *)user_data;
+    if (!f) return 0;
+    return fwrite(data, 1, len, f);
+}
+
+int utility_update(void) {
+    int i;
+    const char *eff_db;
+    char lists_dir[PATH_MAX];
+    char host[256];
+    char port[16];
+    char path[PATH_MAX];
+    char local_file[PATH_MAX * 2];
+    char url_buf[PATH_MAX];
+    char comp_copy[512];
+    char *comp_tok = NULL;
+    const char *p;
+    const char *slash;
+    RuneSource *src;
+    FILE *fout;
+    horizon_status_t st;
+    size_t hlen;
+
+    if (!g_sources || g_sources_count == 0) {
+        omni_config_load();
+    }
+
+    if (!g_sources || g_sources_count == 0) {
+        printf("\033[1;31m[error]\033[0m No sources configured in runepkgconfig.\n");
+        return -1;
+    }
+
+    eff_db = omni_config_get_effective_db_dir();
+    snprintf(lists_dir, sizeof(lists_dir), "%s/lists", eff_db ? eff_db : "/srv/lib/runepkg_dir/runepkg_db");
+
+    if (geteuid() != 0 && access(lists_dir, W_OK) != 0) {
+        if (access(eff_db ? eff_db : "/srv/lib/runepkg_dir", W_OK) != 0) {
+            printf("\033[1;31m[error]\033[0m Permission denied for '%s'. Repository updates require root privileges.\n", lists_dir);
+            printf("         Please run: \033[1;32msudo runepkg update\033[0m\n");
+            return -1;
+        }
+    }
+
+    utility_util_create_dir_recursive(lists_dir, 0755);
+
+    printf("\033[1;32m[runepkg]\033[0m Starting C89 Horizon repository update...\n");
+
+    for (i = 0; i < g_sources_count; i++) {
+        src = g_sources[i];
+        if (!src || !src->url) continue;
+
+        p = src->url;
+        strcpy(port, "80");
+        if (strncmp(p, "http://", 7) == 0) {
+            p += 7;
+        } else if (strncmp(p, "https://", 8) == 0) {
+            p += 8;
+            strcpy(port, "443");
+        }
+
+        slash = strchr(p, '/');
+        if (slash) {
+            hlen = (size_t)(slash - p);
+            if (hlen >= sizeof(host)) hlen = sizeof(host) - 1;
+            memcpy(host, p, hlen);
+            host[hlen] = '\0';
+        } else {
+            hlen = strlen(p);
+            if (hlen >= sizeof(host)) hlen = sizeof(host) - 1;
+            memcpy(host, p, hlen);
+            host[hlen] = '\0';
+            slash = "";
+        }
+
+        if (src->components && strlen(src->components) > 0) {
+            strncpy(comp_copy, src->components, sizeof(comp_copy) - 1);
+            comp_copy[sizeof(comp_copy) - 1] = '\0';
+        } else {
+            strcpy(comp_copy, "main");
+        }
+
+        comp_tok = strtok(comp_copy, " \t");
+        while (comp_tok) {
+            if (src->type && strcmp(src->type, "deb-src") == 0) {
+                snprintf(path, sizeof(path), "%s/dists/%s/%s/source/Sources.gz", slash, src->suite ? src->suite : "stable", comp_tok);
+                snprintf(url_buf, sizeof(url_buf), "%s_%s_%s_Sources.gz", host, src->suite ? src->suite : "stable", comp_tok);
+            } else {
+                snprintf(path, sizeof(path), "%s/dists/%s/%s/binary-amd64/Packages.gz", slash, src->suite ? src->suite : "stable", comp_tok);
+                snprintf(url_buf, sizeof(url_buf), "%s_%s_%s_Packages.gz", host, src->suite ? src->suite : "stable", comp_tok);
+            }
+
+            strcpy(local_file, lists_dir);
+            strcat(local_file, "/");
+            strcat(local_file, url_buf);
+
+            printf("  \033[1;34m[fetch]\033[0m Synchronizing %s:%s%s...\n", host, port, path);
+
+            fout = fopen(local_file, "wb");
+            if (fout) {
+                st = omni_beacon_get(host, port, path, NULL, runepkg_file_write_sink, fout, 10000);
+                fclose(fout);
+
+                if (st == HZN_OK) {
+                    printf("  \033[1;32m[ok]\033[0m Saved %s\n", url_buf);
+                } else {
+                    printf("  \033[1;33m[warn]\033[0m Failed to download %s (status %d)\n", path, (int)st);
+                }
+            } else {
+                printf("  \033[1;31m[failed]\033[0m Could not write to '%s' (%s)\n", local_file, strerror(errno));
+            }
+
+            comp_tok = strtok(NULL, " \t");
+        }
+    }
+
+    printf("  \033[1;34m[index]\033[0m Building binary autocomplete index (utility_autocomplete.bin)...\n");
+    handle_update_pkglist();
+
+    printf("\033[1;32m[runepkg]\033[0m Repository update complete!\n");
+    return 0;
+}
+
+static int handle_find_repo_deb(const char *pkg_name, char *out_host, size_t host_sz, char *out_port, size_t port_sz, char *out_path, size_t path_sz, char *out_fn, size_t fn_sz) {
+    const char *eff_db;
+    char lists_dir[PATH_MAX];
+    DIR *dir;
+    struct dirent *entry;
+    char path[PATH_MAX * 2];
+    char line[2048];
+    int match = 0;
+    char cur_pkg[256];
+    char cur_filename[PATH_MAX];
+    const char *host_default;
+    const char *base_path;
+    char *slash_fn;
+    const char *deb_leaf;
+    char *trimmed;
+#ifdef RUNEPKG_HAVE_ZLIB
+    gzFile gz;
+#endif
+
+    if (!pkg_name || pkg_name[0] == '\0') return -1;
+
+    eff_db = omni_config_get_effective_db_dir();
+    snprintf(lists_dir, sizeof(lists_dir), "%s/lists", eff_db ? eff_db : "/srv/lib/runepkg_dir/runepkg_db");
+
+    if (count_packages_files(lists_dir) == 0) {
+        snprintf(lists_dir, sizeof(lists_dir), "/srv/lib/runepkg_dir/runepkg_db/lists");
+    }
+
+    if (count_packages_files(lists_dir) == 0) return -1;
+
+    dir = opendir(lists_dir);
+    if (!dir) return -1;
+
+    cur_pkg[0] = '\0';
+    cur_filename[0] = '\0';
+
+    while ((entry = readdir(dir)) != NULL && !match) {
+        if (entry->d_name[0] == '.') continue;
+        if (strstr(entry->d_name, "Packages") != NULL) {
+            strcpy(path, lists_dir);
+            strcat(path, "/");
+            strcat(path, entry->d_name);
+
+#ifdef RUNEPKG_HAVE_ZLIB
+            gz = gzopen(path, "rb");
+            if (gz) {
+                while (gzgets(gz, line, sizeof(line)) != NULL) {
+                    trimmed = utility_util_trim_whitespace(line);
+                    if (strncmp(trimmed, "Package: ", 9) == 0) {
+                        strncpy(cur_pkg, trimmed + 9, sizeof(cur_pkg) - 1);
+                        cur_pkg[sizeof(cur_pkg) - 1] = '\0';
+                    } else if (strncmp(trimmed, "Filename: ", 10) == 0) {
+                        strncpy(cur_filename, trimmed + 10, sizeof(cur_filename) - 1);
+                        cur_filename[sizeof(cur_filename) - 1] = '\0';
+                        if (strcmp(cur_pkg, pkg_name) == 0) {
+                            match = 1;
+                            break;
+                        }
+                    } else if (trimmed[0] == '\0') {
+                        cur_pkg[0] = '\0';
+                        cur_filename[0] = '\0';
+                    }
+                }
+                gzclose(gz);
+            }
+#endif
+        }
+    }
+    closedir(dir);
+
+    (void)port_sz;
+
+    if (!match || cur_filename[0] == '\0') return -1;
+
+    /* Extract host, port, and construct full URL path */
+    host_default = "http.kali.org";
+    base_path = "/kali";
+    slash_fn = strrchr(cur_filename, '/');
+    deb_leaf = slash_fn ? slash_fn + 1 : cur_filename;
+
+    snprintf(out_host, host_sz, "%s", host_default);
+    strcpy(out_port, "80");
+
+    snprintf(out_path, path_sz, "%s/%s", base_path, cur_filename);
+    snprintf(out_fn, fn_sz, "%s", deb_leaf);
+
+    return 0;
+}
+
+int handle_install_repo_or_file(const char *target_arg) {
+    char host[256];
+    char port[16];
+    char path[PATH_MAX];
+    char deb_fn[256];
+    char local_deb[PATH_MAX * 2];
+    const char *dl_dir;
+    FILE *fout;
+    horizon_status_t st;
+
+    if (!target_arg) return -1;
+
+    /* Reconcile and provision FHS symlinks in active target root */
+    if (g_system_install_root) {
+        utility_psychic_check_fhs_symlinks(g_system_install_root);
+    }
+
+    /* 1. If local file exists, install directly */
+    if (utility_util_file_exists(target_arg)) {
+        return handle_install(target_arg);
+    }
+
+    /* 2. Otherwise, resolve package from repository */
+    dl_dir = g_download_dir ? g_download_dir : "/srv/lib/runepkg_dir/download_dir";
+
+    printf("\033[1;34m[repo]\033[0m Local file '%s' not found. Resolving package from repository...\n", target_arg);
+
+    if (handle_find_repo_deb(target_arg, host, sizeof(host), port, sizeof(port), path, sizeof(path), deb_fn, sizeof(deb_fn)) != 0) {
+        fprintf(stderr, "\033[1;31mError:\033[0m Package '%s' not found in repository index or local filesystem.\n", target_arg);
+        return -1;
+    }
+
+    utility_util_create_dir_recursive(dl_dir, 0755);
+    strcpy(local_deb, dl_dir);
+    strcat(local_deb, "/");
+    strcat(local_deb, deb_fn);
+
+    printf("  \033[1;34m[fetch]\033[0m Downloading %s from http://%s%s...\n", deb_fn, host, path);
+
+    fout = fopen(local_deb, "wb");
+    if (!fout) {
+        fprintf(stderr, "\033[1;31mError:\033[0m Cannot write to download cache '%s'\n", local_deb);
+        return -1;
+    }
+
+    st = omni_beacon_get(host, port, path, NULL, runepkg_file_write_sink, fout, 15000);
+    fclose(fout);
+
+    if (st != HZN_OK) {
+        fprintf(stderr, "\033[1;31mError:\033[0m Failed to download package '%s' (status %d)\n", target_arg, (int)st);
+        return -1;
+    }
+
+    printf("  \033[1;32m[ok]\033[0m Download complete: %s\n", local_deb);
+    return handle_install(local_deb);
 }

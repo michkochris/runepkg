@@ -34,10 +34,12 @@ extern utility_hash_table_t *installing_packages;
 /* Lifecycle */
 int utility_init(void);
 void utility_cleanup(void);
+int utility_update(void);
 
 /* Basic Package Management */
 int print_package_data_header(void);
 int handle_install(const char *deb_path);
+int handle_install_repo_or_file(const char *target_arg);
 void handle_install_stdin(void);
 void handle_install_listfile(const char *path);
 int handle_remove(const char *package_name);

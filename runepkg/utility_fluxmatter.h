@@ -14,6 +14,16 @@
 #ifndef UTILITY_FLUXMATTER_H
 #define UTILITY_FLUXMATTER_H
 
+#if defined(RUNEPKG_HAVE_ZLIB) && !defined(UTILITY_HAVE_ZLIB)
+#define UTILITY_HAVE_ZLIB 1
+#endif
+#if defined(RUNEPKG_HAVE_LZMA) && !defined(UTILITY_HAVE_LZMA)
+#define UTILITY_HAVE_LZMA 1
+#endif
+#if defined(RUNEPKG_HAVE_ZSTD) && !defined(UTILITY_HAVE_ZSTD)
+#define UTILITY_HAVE_ZSTD 1
+#endif
+
 #include "utility_archive_contracts.h"
 
 #ifdef __cplusplus
