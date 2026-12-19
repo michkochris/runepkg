@@ -18,6 +18,46 @@
 #define PATH_MAX 4096
 #endif
 
+static const char* ELDER_FUTHARK[] = {
+    "\xe1\x9a\xa0", "\xe1\x9a\xa2", "\xe1\x9a\xa6", "\xe1\x9a\xa8",
+    "\xe1\x9a\xb1", "\xe1\x9a\xb2", "\xe1\x9a\xb7", "\xe1\x9a\xb9",
+    "\xe1\x9a\xba", "\xe1\x9a\xbe", "\xe1\x9b\x81", "\xe1\x9b\x83",
+    "\xe1\x9b\x87", "\xe1\x9b\x88", "\xe1\x9b\x89", "\xe1\x9b\x8a",
+    "\xe1\x9b\x8f", "\xe1\x9b\x92", "\xe1\x9b\x96", "\xe1\x9b\x97",
+    "\xe1\x9b\x9a", "\xe1\x9b\x9c", "\xe1\x9b\x9e", "\xe1\x9b\x9f"
+};
+
+void render_runic_progress(const char *label, size_t dl_now, size_t dl_total) {
+    int width = 20;
+    double fraction = (dl_total > 0) ? ((double)dl_now / (double)dl_total) : 0.0;
+    int pos;
+    int i;
+    char disp_label[28];
+
+    if (fraction > 1.0) fraction = 1.0;
+    pos = (int)(width * fraction);
+
+    if (label && label[0] != '\0') {
+        snprintf(disp_label, sizeof(disp_label), "%s", label);
+    } else {
+        strcpy(disp_label, "fetching");
+    }
+
+    printf("\r\033[K  \033[1;34m->\033[0m %-25.25s [", disp_label);
+    for (i = 0; i < width; i++) {
+        if (i < pos) {
+            printf("%s", ELDER_FUTHARK[i % 24]);
+        } else {
+            printf("·");
+        }
+    }
+    printf("] \033[1;32m%5.1f%%\033[0m", fraction * 100.0);
+    if (fraction >= 1.0) {
+        printf("\n");
+    }
+    fflush(stdout);
+}
+
 static horizon_status_t omni_beacon_get_internal(
     const char *host,
     const char *port,
@@ -230,5 +270,10 @@ horizon_status_t omni_beacon_get(
     void *user_data,
     int timeout_ms
 ) {
-    return omni_beacon_get_internal(host, port, path, header_cb, data_sink_cb, user_data, timeout_ms, 0);
+    horizon_status_t st = omni_beacon_get_internal(host, port, path, header_cb, data_sink_cb, user_data, timeout_ms, 0);
+    if (st != HZN_OK) {
+        usleep(200000);
+        st = omni_beacon_get_internal(host, port, path, header_cb, data_sink_cb, user_data, timeout_ms, 0);
+    }
+    return st;
 }

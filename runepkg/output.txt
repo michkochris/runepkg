@@ -1,0 +1,223 @@
+[ zenith /home/jedi_michko/runepkg/runepkg ]# make clean-all
+Cleaning up build artifacts and unearthed runes...
+Purging extended workspace artifacts (vrunepkg_dir, etc.)...
+Dismantling the Grand Forge (forge_musl)...
+Done.
+🧹 Clean complete. The forge is reset.
+[ zenith /home/jedi_michko/runepkg/runepkg ]# ls
+ backbashrc                    runepkg_defensive.c              runepkg_submatter.h           utility_package.c
+ bashrc                        runepkg_defensive.h              runepkg_truematter.h          utility_package.h
+ copy_makefile.sh              runepkg_digest.c                 runepkg_util.c                utility_portable.h
+ debian-depends.sh             runepkg_digest.h                 runepkg_util.h                utility_protomatter.c
+'export_>_omnivault.sh'        runepkg_exomatter.h              runepkg_voidmatter.h          utility_protomatter.h
+ forge-musl-all.sh             runepkg_fluxmatter.h             unification_tests.sh          utility_psychic.c
+ fsm_test_chaos.sh             runepkg_graymatter.h             utility_antimatter.c          utility_psychic.h
+ gemini-svg.svg                runepkg_handle.c                 utility_antimatter.h          utility_rawmatter.c
+ Makefile                      runepkg_handle.h                 utility_archive_contracts.h   utility_rawmatter.h
+ make_runepkg_deb.sh           runepkg_hash.c                   utility_cpio.c                utility_redmatter.c
+ omni_beacon.c                 runepkg_hash.h                   utility_cpio.h                utility_redmatter.h
+ omni_bridge.h                 runepkg_host.c                   utility_cpp_ffi.h             utility_spinmatter.c
+ omni_completion.c             runepkg_host.h                   utility_darkmatter.c          utility_spinmatter.h
+ omni_completion.h             runepkg_icon.svg                 utility_darkmatter.h          utility_submatter.c
+ omni_config.c                 runepkg_install.c                utility_defensive.c           utility_submatter.h
+ omni_config.h                 runepkg_install.h                utility_defensive.h           utility_tri_pkg_alpm.c
+ omni_horizon.cc               runepkg_logo.svg                 utility_digestion.c           utility_tri_pkg.c
+ omni_http_fsm.c               runepkg_matter.h                 utility_digestion.h           utility_tri_pkg_deb.c
+ omni_state.c                  runepkg_md5sums.c                utility_exomatter.c           utility_tri_pkg_dep.c
+ omni_state.h                  runepkg_md5sums.h                utility_exomatter.h           utility_tri_pkg.h
+ omni_storage.c                runepkg_mirrormatter.h           utility_fluxmatter.c          utility_tri_pkg_internal.h
+ omni_storage.h                runepkg_neomatter.h              utility_fluxmatter.h          utility_tri_pkg_rpm.c
+ omni_stream.c                 runepkg_nullmatter.h             utility_graymatter.c          utility_truematter.c
+ output.txt                    runepkg_oddmatter.h              utility_graymatter.h          utility_truematter.h
+ rescue-kali-mount.sh         'runepkg_>_omnivault_export.sh'   utility_hashtable.c           utility_utilities.c
+ rescue_kali.sh                runepkg_pack.c                   utility_hashtable.h           utility_utilities.h
+ rescue-kali-umount.sh         runepkg_pack.h                   utility_host.c                utility_voidmatter.c
+ runepkg_antimatter.h          runepkg_portable.h               utility_host.h                utility_voidmatter.h
+ runepkg_archive_contracts.h   runepkg_protomatter.h            utility_matter.h              utility_zstd.c
+ runepkg_cli.c                 runepkg_psychic.c                utility_md5sums.c             utility_zstd.h
+ runepkg_completion.c          runepkg_psychic.h                utility_md5sums.h             verify_static_audit.sh
+ runepkg_completion.h          runepkg_rawmatter.h              utility_mirrormatter.c        version-check.sh
+ runepkgconfig                 runepkg_redmatter.h              utility_mirrormatter.h        vrunepkg_config
+ runepkg_config.c              runepkg_same_test.sh             utility_neomatter.c           ztarget-runes
+ runepkg_config.h              runepkg_spinmatter.h             utility_neomatter.h           ztargets
+ runepkg_cpp_ffi.h             runepkg_state.c                  utility_nullmatter.c          ztests
+ runepkg_crypto.c              runepkg_state.h                  utility_nullmatter.h          ztext-files
+ runepkg_crypto.h              runepkg_storage.c                utility_oddmatter.c
+ runepkg_darkmatter.h          runepkg_storage.h                utility_oddmatter.h
+[ zenith /home/jedi_michko/runepkg/runepkg ]# make all && make install
+make[1]: Entering directory '/home/jedi_michko/runepkg/runepkg'
+--------------------------------------------------------
+  Unearthing Runes: Compiling runepkg v1.0.4
+--------------------------------------------------------
+  Build Mode: Core (C Minimal)
+
+  [forge] Compiling C Rune: runepkg_cli.c
+  [forge] Compiling C Rune: runepkg_handle.c
+  [forge] Compiling C Rune: omni_config.c
+  [forge] Compiling C Rune: utility_utilities.c
+  [forge] Compiling C Rune: utility_package.c
+  [forge] Compiling C Rune: utility_hashtable.c
+  [forge] Compiling C Rune: omni_storage.c
+  [forge] Compiling C Rune: utility_defensive.c
+  [forge] Compiling C Rune: omni_completion.c
+  [forge] Compiling C Rune: runepkg_install.c
+  [forge] Compiling C Rune: runepkg_crypto.c
+  [forge] Compiling C Rune: runepkg_host.c
+  [forge] Compiling C Rune: omni_state.c
+  [forge] Compiling C Rune: utility_psychic.c
+  [forge] Compiling C Rune: utility_antimatter.c
+  [forge] Compiling C Rune: utility_truematter.c
+  [forge] Compiling C Rune: utility_darkmatter.c
+  [forge] Compiling C Rune: utility_exomatter.c
+  [forge] Compiling C Rune: utility_fluxmatter.c
+  [forge] Compiling C Rune: utility_rawmatter.c
+  [forge] Compiling C Rune: utility_submatter.c
+  [forge] Compiling C Rune: utility_oddmatter.c
+  [forge] Compiling C Rune: utility_neomatter.c
+  [forge] Compiling C Rune: utility_voidmatter.c
+  [forge] Compiling C Rune: utility_mirrormatter.c
+  [forge] Compiling C Rune: utility_spinmatter.c
+  [forge] Compiling C Rune: utility_nullmatter.c
+  [forge] Compiling C Rune: utility_redmatter.c
+  [forge] Compiling C Rune: utility_protomatter.c
+  [forge] Compiling C Rune: utility_graymatter.c
+  [forge] Compiling C Rune: utility_digestion.c
+  [forge] Compiling C Rune: utility_cpio.c
+  [forge] Compiling C Rune: utility_zstd.c
+  [forge] Compiling C Rune: utility_tri_pkg.c
+  [forge] Compiling C Rune: utility_tri_pkg_dep.c
+  [forge] Compiling C Rune: utility_tri_pkg_deb.c
+  [forge] Compiling C Rune: utility_tri_pkg_alpm.c
+  [forge] Compiling C Rune: utility_tri_pkg_rpm.c
+  [forge] Compiling C Rune: omni_beacon.c
+  [forge] Compiling C Rune: omni_http_fsm.c
+  [forge] Compiling C Rune: omni_stream.c
+  [link]  Linking binaries: _install/bin/runepkg
+⚡ runepkg build complete: _install/bin/runepkg
+make[1]: Leaving directory '/home/jedi_michko/runepkg/runepkg'
+make[1]: Entering directory '/home/jedi_michko/runepkg/runepkg'
+--------------------------------------------------------
+  Unearthing Runes: Compiling runepkg v1.0.4
+--------------------------------------------------------
+  Build Mode: Core (C Minimal)
+
+  [link]  Linking binaries: _install/bin/runepkg
+⚡ runepkg build complete: _install/bin/runepkg
+make[1]: Leaving directory '/home/jedi_michko/runepkg/runepkg'
+Installing runepkg to /usr/bin...
+Installing configuration to /etc/runepkg...
+🧙 runepkg installation complete!
+[ zenith /home/jedi_michko/runepkg/runepkg ]# nano /etc/runepkg/runepkgconfig
+[ zenith /home/jedi_michko/runepkg/runepkg ]# runepkg --print-config
+runepkg Configuration:
+=====================
+  target_arch:         amd64:x86_64-linux-gnu
+
+  install_dir:         /srv/lib/runepkg_dir/install_dir
+  utility_db:          /srv/lib/runepkg_dir/install_dir/srv/lib/utility_dir/utility_db
+
+  utility_dir:         /srv/lib/runepkg_dir
+  control_dir:         /srv/lib/runepkg_dir/control_dir
+  download_dir:        /srv/lib/runepkg_dir/download_dir
+  build_dir:           /srv/lib/runepkg_dir/build_dir
+  target_deb:          /srv/lib/runepkg_dir/target_deb
+  cleanup:             yes
+  md5_checks:          yes
+
+  host_dpkg:           auto
+
+target_sysroot:      /srv/lib/utility_dir/target_sysroot
+
+Configured Sources:
+==================
+  [1] deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware
+  [2] deb-src http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware
+[ zenith /home/jedi_michko/runepkg/runepkg ]# runepkg update
+[runepkg] Starting parallel repository update...
+Downloading 8 package lists...
+  -> kali-rolling/main/binary- [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> kali-rolling/contrib/bina [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> kali-rolling/non-free/bin [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> kali-rolling/non-free-fir [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> kali-rolling/main/source  [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> kali-rolling/contrib/sour [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> kali-rolling/non-free/sou [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> kali-rolling/non-free-fir [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+
+Building Hybrid Binary and Source Indexes...
+Checking for upgradable packages...
+Update complete! Binary/Source indexes updated. 0 upgradable. Time: 7.0s
+[harvest] Starting parallel graph analysis on: /srv/lib/runepkg_dir/install_dir/srv/lib/utility_dir/utility_db/lists
+  -> Found 8 index partitions to analyze.
+[success] Processed 114980 source rune stanzas in 663ms.
+  -> Serialized binary graph to /srv/lib/runepkg_dir/install_dir/srv/lib/utility_dir/utility_db/runes_graph.bin (30156 KB)
+[ zenith /home/jedi_michko/runepkg/runepkg ]# runepkg -i file -f
+[runepkg] Planning installation for 1 package(s)...
+  file
+
+[runepkg] Planning installation for 1 package(s)...
+  gcc-16-base libgcc-s1 libc-gconv-modules-extra libc6 libbz2-1.0 liblzma5 zlib1g libmagic-mgc libmagic1t64 file
+
+  -> gcc-16-base_16.2.0-5_amd6 [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> libgcc-s1_16.2.0-5_amd64. [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> libc-gconv-modules-extra_ [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> libc6_2.43-8_amd64.deb    [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> libbz2-1.0_1.0.8-7_amd64. [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> liblzma5_5.8.5-1_amd64.de [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> zlib1g_1.3.dfsg+really1.3 [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> libmagic-mgc_5.47-4_amd64 [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> libmagic1t64_5.47-4_amd64 [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+  -> file_5.47-4_amd64.deb     [ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗ] 100.0%
+
+[success] Downloaded 10 packages to /srv/lib/runepkg_dir/download_dir
+Reinstalling gcc-16-base (16.2.0-5) due to --force
+[md5sums] Passed for gcc-16-base
+[runepkg] Installing gcc-16-base (16.2.0-5)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed gcc-16-base (16.2.0-5) in 0.51s
+Reinstalling libgcc-s1 (16.2.0-5) due to --force
+[md5sums] Passed for libgcc-s1
+[runepkg] Installing libgcc-s1 (16.2.0-5)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed libgcc-s1 (16.2.0-5) in 0.51s
+Reinstalling libc-gconv-modules-extra (2.43-8) due to --force
+[md5sums] Passed for libc-gconv-modules-extra
+[runepkg] Installing libc-gconv-modules-extra (2.43-8)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed libc-gconv-modules-extra (2.43-8) in 0.73s
+Reinstalling libc6 (2.43-8) due to --force
+[md5sums] Passed for libc6
+[runepkg] Installing libc6 (2.43-8)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed libc6 (2.43-8) in 0.57s
+Reinstalling libbz2-1.0 (1.0.8-7) due to --force
+[md5sums] Passed for libbz2-1.0
+[runepkg] Installing libbz2-1.0 (1.0.8-7)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed libbz2-1.0 (1.0.8-7) in 0.50s
+Reinstalling liblzma5 (5.8.5-1) due to --force
+[md5sums] Passed for liblzma5
+[runepkg] Installing liblzma5 (5.8.5-1)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed liblzma5 (5.8.5-1) in 0.51s
+Reinstalling zlib1g (1:1.3.dfsg+really1.3.2-4) due to --force
+[md5sums] Passed for zlib1g
+[runepkg] Installing zlib1g (1:1.3.dfsg+really1.3.2-4)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed zlib1g (1:1.3.dfsg+really1.3.2-4) in 0.50s
+Reinstalling libmagic-mgc (1:5.47-4) due to --force
+[md5sums] Passed for libmagic-mgc
+[runepkg] Installing libmagic-mgc (1:5.47-4)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed libmagic-mgc (1:5.47-4) in 0.56s
+Reinstalling libmagic1t64 (1:5.47-4) due to --force
+[md5sums] Passed for libmagic1t64
+[runepkg] Installing libmagic1t64 (1:5.47-4)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed libmagic1t64 (1:5.47-4) in 0.51s
+Reinstalling file (1:5.47-4) due to --force
+[md5sums] Passed for file
+[runepkg] Installing file (1:5.47-4)
+[psychic shell prophecy] Reconciled /bin/sh -> bash
+[success] Successfully installed file (1:5.47-4) in 0.52s
+[ zenith /home/jedi_michko/runepkg/runepkg ]#

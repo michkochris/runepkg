@@ -263,6 +263,9 @@ utility_decon_status_t utility_antimatter_assert_boundary(
     }
 
     /* Normalize allowed_root */
+    if (!utility_util_file_exists(allowed_root)) {
+        utility_util_create_dir_recursive(allowed_root, 0755);
+    }
     if (realpath(allowed_root, norm_root) == NULL) {
         snprintf(norm_root, sizeof(norm_root), "%s", allowed_root);
     }

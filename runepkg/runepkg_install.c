@@ -1119,15 +1119,19 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                     free(coll.paths);
                     free(coll.names);
 
-                    printf("\nWould you like to proceed with the local install to satisfy dependencies? [\033[1;33my\033[0m/\033[1;33mN\033[0m] ");
-                    fflush(stdout);
-                    {
-                        char resp[16];
-                        if (fgets(resp, sizeof(resp), stdin) && (resp[0] == 'y' || resp[0] == 'Y')) {
-                            g_auto_confirm_siblings = 1;
+                    if (!g_force_mode && !g_auto_confirm_siblings && !(g_system_install_root && strcmp(g_system_install_root, "/") != 0)) {
+                        printf("\nWould you like to proceed with the local install to satisfy dependencies? [\033[1;33my\033[0m/\033[1;33mN\033[0m] ");
+                        fflush(stdout);
+                        {
+                            char resp[16];
+                            if (fgets(resp, sizeof(resp), stdin) && (resp[0] == 'y' || resp[0] == 'Y')) {
+                                g_auto_confirm_siblings = 1;
+                            }
                         }
+                        g_asked_siblings = 1;
+                    } else {
+                        g_auto_confirm_siblings = 1;
                     }
-                    g_asked_siblings = 1;
                 }
             }
 
@@ -1214,7 +1218,6 @@ static int handle_install_internal(const char *deb_file_path, int is_top_level) 
                     try_repo_flag = 1;
                     g_auto_confirm_deps = 1;
                     g_auto_confirm_siblings = 1;
-                    printf("\033[1;35m[sysroot bootstrap]\033[0m Target sysroot '%s' active: auto-resolving dependency tree for %s...\n", g_system_install_root, pkg_info.package_name ? pkg_info.package_name : "package");
                 }
 
                 if (is_top_level && !g_batch_mode && !try_repo_flag) {

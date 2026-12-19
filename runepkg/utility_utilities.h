@@ -27,6 +27,10 @@ typedef struct {
 
 #include "utility_defensive.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int utility_util_parse_yes_no(const char *s, int default_val);
 int utility_util_confirm(const char *prompt);
 void utility_util_log_verbose(const char *format, ...);
@@ -61,5 +65,9 @@ int utility_log_init(const char *log_dir, const char *timestamp);
 void utility_log_write(const char *level, const char *fmt, ...);
 void utility_log_fail(const char *err_msg, const char *log_dir);
 void utility_log_close(int clean_up_enabled);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* UTILITY_UTILITIES_H */

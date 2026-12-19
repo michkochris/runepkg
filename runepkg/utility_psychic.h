@@ -54,6 +54,7 @@ int utility_psychic_reconcile_ld_symlink(const char *sysroot);
 int utility_psychic_prophecy_check(const char *sysroot_path, const char *target_arch);
 void utility_psychic_free_target_spec(utility_target_spec_t *spec);
 utility_multiarch_mode_t utility_psychic_parse_multiarch_mode(const char *ma_field);
+int utility_psychic_inject_matryoshka_essentials(const char **pkg_names_in, int count_in, char ***pkg_names_out, int *count_out);
 
 #ifdef __cplusplus
 }

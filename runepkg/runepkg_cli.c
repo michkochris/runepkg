@@ -478,21 +478,47 @@ int utility_main(int argc, char *argv[]) {
                         }
                     } else {
                         PkgInfo *info = NULL;
+                        static PkgInfo target_installed_info;
                         int is_eligible_upgrade = 0;
                         char *repo_ver = NULL;
                         char conflict_err[512];
                         int has_conflict = 0;
 
+                        memset(&target_installed_info, 0, sizeof(target_installed_info));
+                        target_installed_info.version = "installed";
+
                         if (g_system_install_root && strcmp(g_system_install_root, "/") != 0) {
                             char check_target_pkg[PATH_MAX];
                             glob_t glob_check;
+                            const char *in_name[1];
+                            char **out_names = NULL;
+                            int out_count = 0;
+
                             info = NULL;
                             snprintf(check_target_pkg, sizeof(check_target_pkg), "%s/%s-*", g_utility_db_dir ? g_utility_db_dir : "", next_arg);
                             if (glob(check_target_pkg, 0, NULL, &glob_check) == 0) {
                                 if (glob_check.gl_pathc > 0) {
-                                    info = (PkgInfo *)1;
+                                    info = &target_installed_info;
                                 }
                                 globfree(&glob_check);
+                            }
+
+                            if (!info || g_force_mode) {
+                                printf("\033[1;34m[runepkg]\033[0m Planning installation for 1 package(s)...\n");
+                                in_name[0] = next_arg;
+                                utility_psychic_inject_matryoshka_essentials(in_name, 1, &out_names, &out_count);
+                                if (out_names) {
+                                    int n;
+                                    printf("  ");
+                                    for (n = 0; n < out_count; n++) {
+                                        if (out_names[n]) {
+                                            printf("%s ", out_names[n]);
+                                            free(out_names[n]);
+                                        }
+                                    }
+                                    free(out_names);
+                                    printf("\n\n");
+                                }
                             }
                         } else if (utility_main_hash_table) {
                             info = utility_hash_search(utility_main_hash_table, next_arg);

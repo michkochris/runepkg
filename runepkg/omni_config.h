@@ -9,6 +9,10 @@
 #ifndef OMNI_CONFIG_H
 #define OMNI_CONFIG_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include "utility_portable.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +23,7 @@
 #endif
 
 /* --- Global Path Variables Declarations --- */
+
 extern char *g_utility_base_dir;
 extern char *g_control_dir;
 extern char *g_utility_db_dir;
@@ -144,5 +149,9 @@ int omni_config_resolve_usr_merge_path(
 #define g_omni_db_dir g_utility_db_dir
 #define g_utility_db_dir g_utility_db_dir
 #define g_utility_base_dir g_utility_base_dir
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OMNI_CONFIG_H */

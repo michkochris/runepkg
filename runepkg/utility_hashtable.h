@@ -85,6 +85,10 @@ typedef struct utility_hash_table {
 } utility_hash_table_t;
 
 /* --- Global Variables --- */
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 extern int g_verbose_mode;
 extern utility_hash_table_t *utility_main_hash_table;
 
@@ -168,5 +172,9 @@ void utility_hash_free_package_info(PkgInfo *pkg_info);
 #define utility_hash_print_package_info utility_hash_print_package_info
 #define utility_hash_list_packages utility_hash_list_packages
 #define utility_hash_free_package_info utility_hash_free_package_info
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* UTILITY_HASH_H */

@@ -23,7 +23,6 @@ extern "C" {
 #endif
 
 /* Global flags (unique to handle/cli) */
-extern int g_verbose_mode;
 extern int g_force_mode;
 extern int g_debug_mode;
 extern int g_did_install;
@@ -40,6 +39,7 @@ int utility_update(void);
 int print_package_data_header(void);
 int handle_install(const char *deb_path);
 int handle_install_repo_or_file(const char *target_arg);
+int handle_install_repo_batch(const char **target_pkgs, int num_pkgs);
 void handle_install_stdin(void);
 void handle_install_listfile(const char *path);
 int handle_remove(const char *package_name);
