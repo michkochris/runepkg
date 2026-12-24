@@ -1,0 +1,188 @@
+# -------------------------------------------------------------------------------------------------- #
+# - Filename:    arch-utils-config
+# - Author:      <michkochris@gmail.com>
+# - Date:        2026-12-22
+# - Description: Professional configuration for arch-utils Layer 0 universal package engine
+# -------------------------------------------------------------------------------------------------- #
+
+# -------------------------------------------------------------------------------------------------- #
+
+# - The system-wide location for this file is: /etc/arch-utils/arch-utils-config
+
+# [IMPORTANT]
+# --- No Forward Slash In Linux ---
+# - Do not leave a trailing forward slash (/) at the end of paths...
+# - Use absolute Linux path names...
+# - Layer 0 strictly uses /srv/lib for persistent storage (NEVER /var/lib)...
+
+# [IMPORTANT]
+# --- Path Expansion! Features ---
+# arch-utils supports dynamic expansion for all path settings:
+#
+# 1- Tilde Expansion (~):
+#    Expands to the current user's HOME directory.
+#    Example: arch-utils_dir=~/arch-utils_dir
+#
+# 2- Variable Expansion (${VAR}):
+#    Expands environment variables.
+#    Example: arch-utils_db=${HOME}/.arch-utils/db
+#
+# 3- Command Expansion (${pwd}):
+#    Expands to the current working directory where arch-utils is executed.
+#    Example: install_dir=${pwd}/local_root
+
+# [IMPORTANT]
+# --------------------------- Environment Variables ------------------------------------------------ #
+# ARCH_UTILS_CONFIG_PATH:
+#   Points to a custom location for this configuration file.
+ARCH_UTILS_CONFIG_PATH=
+
+# [IMPORTANT]
+# --------------------------- Core Pathways (FHS Compliant) ---------------------------------------- #
+
+# [arch-utils_dir]
+# Necessary base directory for arch-utils Layer 0 sub-directories.
+arch-utils_dir=/srv/lib/arch-utils_dir
+
+# [download_dir]
+# Necessary cache directory where downloaded .deb, .rpm, and .pkg.tar.* packages and sources are stored.
+download_dir=/srv/lib/arch-utils_dir/download_dir
+
+# [control_dir]
+# Necessary temporary workspace where package control archives are extracted while processing.
+control_dir=/srv/lib/arch-utils_dir/control_dir
+
+# [build_dir]
+# Necessary standard workspace for building and unpacking packages locally.
+build_dir=/srv/lib/arch-utils_dir/build_dir
+
+# [target_arch]
+# Explicit target architecture and GNU triplet for multi-arch cross-staging (e.g. amd64, arm64, riscv64).
+target_arch=amd64:x86_64-linux-gnu
+#target_arch=arm64:aarch64-linux-gnu
+#target_arch=riscv64:riscv64-linux-gnu
+
+# [install_dir]
+# Indefinite target root for package installation (set to '/' for system-wide rescue).
+# Safety default: isolated staging directory so host '/' is never mutated unintentionally.
+# Uncomment install_dir=/ only when performing intentional live-root rescue
+# (also requires --allow-live-root AND ARCH_UTILS_ALLOW_LIVE_ROOT=1).
+#install_dir=/
+install_dir=/srv/lib/arch-utils_dir/install_dir
+
+# [arch-utils_db]
+# Persistent binary-neutral storage location for {HOST} Layer 0 package state.
+# Distro databases are cleanly separated into deb/, rpm/, and arch/ sub-directories.
+# When install_dir or --root/--target points to a non-'/' sysroot (e.g. /mnt/arch-utils/arm64),
+# Layer 0 automatically re-anchors this database inside <sysroot>/srv/lib/arch-utils_dir/arch-utils_db/{deb,rpm,arch}
+# so cross-arch or sandbox installations NEVER pollute the host database...
+arch-utils_db=/srv/lib/arch-utils_dir/arch-utils_db
+
+# [target_sysroot]
+# Dedicated cross-arch embedded target sysroot for multi-arch staging and FHS/ld verification.
+# When enabled, packages extract safely into sysroot without mutating live host root / (default: /srv/lib/arch-utils_dir/target_sysroot).
+target_sysroot=/srv/lib/arch-utils_dir/target_sysroot
+
+# [target_pkgs]
+# Dedicated output directory for isolated cross-built packages (.deb, .rpm, .pkg.tar.*).
+target_pkgs=/srv/lib/arch-utils_dir/target_pkgs
+
+# --------------------------- Behavior Settings ------------------------------------------------------- #
+
+# [clean_up]
+# Automatically delete temporary extraction workspace after installation (yes/no).
+clean_up=yes
+
+# [md5_checks]
+# Enable integrity checksum verification during installation (yes/no).
+md5_checks=yes
+
+# [dpkg_host]
+# available options: auto, none...
+# Entanglement toggle with the host system's Debian dpkg registry (auto/none).
+#
+# - auto: Coordinate cleanly with host dpkg package metadata and state when operating on Debian systems.
+# - none: Isolated mode. Keeps host dpkg untouched; safe for new users and sandbox staging.
+#
+dpkg_host=auto
+
+# [rpm_host]
+# available options: auto, none...
+# Entanglement toggle with the host system's Fedora/RHEL rpm registry (auto/none).
+#
+# - auto: Read-only import of host installed RPM metadata into /srv/lib binary DB without mutating /var/lib/rpm.
+# - none: Isolated mode. Keeps host rpm untouched; safe for new users and sandbox staging.
+#
+rpm_host=auto
+
+# [pacman_host]
+# available options: auto, none...
+# Entanglement toggle with the host system's Arch Linux pacman/ALPM registry (auto/none).
+#
+# - auto: Coordinate cleanly with host pacman/ALPM package metadata when operating on Arch systems.
+# - none: Isolated mode. Keeps host pacman untouched; safe for new users and sandbox staging.
+#
+pacman_host=auto
+
+# [gpg_check]
+# Enable GPG cryptographic signature verification for packages during install (yes/no).
+# currently a future proof feature, as no current debian based distro ever signs a .deb with a gpg signature...
+gpg_check=no
+
+# [max_threads]
+# Parallel worker thread count for network fetches and repository indexing (1-32).
+max_threads=4
+
+# [allow_live_root]
+# Gate 1 hard safety latch for live host root '/' (0 = blocked, 1 = permitted ONLY when
+# ARCH_UTILS_ALLOW_LIVE_ROOT=1 is also exported in the environment).
+allow_live_root=0
+
+# --------------------------- Sysroot Safety, ArchGate & Rescue Policy -------------------------------- #
+# 1- Pure ANSI C89 Layer 0 Binary: Zero external shared libraries (links only to libc/ld.so).
+# 2- Hard Live-Root Latch: On live host root '/', writes are blocked by default unless BOTH
+#    --allow-live-root (or allow_live_root=1) AND ARCH_UTILS_ALLOW_LIVE_ROOT=1 are explicitly set.
+# 3- Zero-Disk-Touch ArchGate ELF Shield:
+#    - Audits control Architecture:, path/symlink jail boundaries, and ELF e_machine headers in memory
+#      BEFORE a single file is created on disk in target_root.
+#    - Automatically reconciles FHS & dynamic linker (ld-linux) symlinks inside the target sysroot.
+# 4- Upper-Layer Inheritance:
+#    - Upper layers (runepkg, util_dvf, pacfiend, omnivault) may inherit this master config and overlay
+#      their own specialized config files and UI themes on top without modifying Layer 0.
+
+# --- Repository Sources ---
+# arch-utils supports standard Debian sources.list syntax for Priority 1 (deb-pkg),
+# with separated Fedora (rpm-pkg) and Arch (arch-pkg) repository blocks below.
+#
+# IMPORTANT: It is highly recommended to use ONLY ONE distribution ecosystem mirror
+# at a time (e.g., just Debian Stable, or just Kali). While metadata can be indexed
+# from multiple sources, the current URL resolver prefers the first base URL defined.
+# Mixing repositories with different base URLs may cause download failures (404)
+# if a package exists in one mirror but not the other.
+
+# [Debian Stable (Trixie)] - RECOMMENDED FOR STABLE ARCH-UTILS DEPLOYMENTS
+# Debian Stable provides frozen, reliable package versions that prevent 404 mirror pruning errors.
+deb http://deb.debian.org/debian trixie main contrib non-free non-free-firmware
+#deb http://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware
+#deb http://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware
+#deb-src http://deb.debian.org/debian trixie main contrib non-free non-free-firmware
+
+# [Kali Linux Rolling] - OPTIONAL ROLLING RELEASE FOR DEB-PKG
+# Note: Rolling mirrors frequently prune older package versions, which can cause 404 download errors.
+#deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware
+#deb-src http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware
+
+# Debian Ports (for extra/ports arches: loong64, riscv64, alpha, hppa, m68k, sh4, sparc64)
+#deb http://ftp.ports.debian.org/debian-ports sid main
+
+# [Fedora / RPM] - PRIORITY 2 (rpm-pkg & util_dvf)
+# HTTP-first Fedora mirror for zero-OpenSSL Layer 0 rescue; swap to https:// when a TLS driver is attached.
+rpm https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Everything/x86_64/os
+#rpm https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Everything/aarch64/os
+
+# [Arch Linux / ALPM] - PRIORITY 3 (arch-pkg & pacfiend)
+# HTTP-first Arch mirror for zero-OpenSSL Layer 0 rescue; swap to https:// when a TLS driver is attached.
+arch http://geo.mirror.pkgbuild.com/core/os/x86_64 core
+#arch http://geo.mirror.pkgbuild.com/extra/os/x86_64 extra
+
+# end of file...
