@@ -1,0 +1,196 @@
+# ==============================================================================
+# RUNEPKG — INDEPENDENT MASTER MAKEFILE (Tier 1 ANSI C89 & Tier 2 C++ FFI Engine)
+# Built on Zero-Dependency Layer 0 `libarchutils.a` (no -lz, -llzma, -lzstd,
+# no -lcurl, no -lcrypto). Staged professionally in _install/
+# ==============================================================================
+
+CC      ?= gcc
+CXX     ?= g++
+AR      ?= ar
+PREFIX  ?= /usr/local
+DESTDIR ?=
+
+OPT_FLAGS ?= -O2 -DNDEBUG
+C89_FLAGS  = -std=c89 -Wall -Wextra $(OPT_FLAGS) -D_GNU_SOURCE -D_XOPEN_SOURCE=700
+CXX_FLAGS  = -std=c++20 -Wall -Wextra $(OPT_FLAGS) -D_GNU_SOURCE
+LDFLAGS    = -pthread
+
+# --- STAGING DIRECTORY (_install/) ---
+INSTALL_DIR = _install
+BIN_DIR     = $(INSTALL_DIR)/bin
+LIB_DIR     = $(INSTALL_DIR)/lib
+INC_DIR     = $(INSTALL_DIR)/include
+
+# Layer 0 pure C89 canonical foundation sources (zero external dependencies)
+LAYER0_SOURCES = \
+	utility_config.c \
+	utility_state.c \
+	utility_stream.c \
+	utility_http_fsm.c \
+	utility_net.c \
+	utility_tri_pkg.c \
+	utility_tri_pkg_deb.c \
+	utility_tri_pkg_rpm.c \
+	utility_tri_pkg_alpm.c \
+	utility_digestion.c \
+	utility_defensive.c \
+	utility_host.c \
+	utility_antimatter.c \
+	utility_deflate.c \
+	utility_xz.c \
+	utility_zstd.c \
+	utility_truematter.c \
+	utility_rawmatter.c \
+	utility_neomatter.c \
+	utility_voidmatter.c \
+	utility_mirrormatter.c \
+	utility_spinmatter.c \
+	utility_darkmatter.c \
+	utility_fluxmatter.c \
+	utility_oddmatter.c \
+	utility_submatter.c \
+	utility_exomatter.c \
+	utility_nullmatter.c
+
+LAYER0_OBJS = $(LAYER0_SOURCES:.c=.l0.o)
+
+# Tier 1 pure ANSI C89 core sources (linked ONLY with libarchutils.a + libc/pthread)
+TIER1_C_SOURCES = \
+	runepkg_cli.c \
+	runepkg_handle.c \
+	runepkg_install.c \
+	runepkg_crypto.c \
+	runepkg_host.c \
+	omni_config.c \
+	omni_storage.c \
+	omni_state.c \
+	omni_completion.c \
+	utility_utilities.c \
+	utility_exec.c \
+	utility_hashtable.c \
+	utility_package.c \
+	utility_tri_pkg_dep.c \
+	utility_psychic.c \
+	utility_redmatter.c \
+	utility_protomatter.c \
+	utility_graymatter.c
+
+TIER1_C_OBJS = $(TIER1_C_SOURCES:.c=.t1.o)
+TIER2_C_OBJS = $(TIER1_C_SOURCES:.c=.t2.o)
+
+# Tier 2 C++ FFI extended sources (zero external libs; backed by libarchutils.a)
+TIER2_CXX_SOURCES = \
+	runepkg_ext_utility.cc \
+	runepkg_ext_security.cc \
+	runepkg_ext_guard.cc \
+	runepkg_ext_multiarch.cc \
+	runepkg_ext_building.cc \
+	runepkg_ext_resolver.cc \
+	runepkg_ext_network.cc
+
+TIER2_CXX_OBJS = $(TIER2_CXX_SOURCES:.cc=.t2.o)
+
+# Companion `runas` Debian source package builder
+RUNAS_CXX_SOURCES = runas_main.cc
+RUNAS_CXX_OBJS    = $(RUNAS_CXX_SOURCES:.cc=.t2.o)
+RUNAS_C_OBJS      = $(filter-out runepkg_cli.t2.o,$(TIER2_C_OBJS))
+
+.DEFAULT_GOAL := all
+.PHONY: all build runepkg runepkg-ext runas musl-all static-musl clean clean-all install install-runas
+
+# ------------------------------------------------------------------------------
+# LAYER 0 FOUNDATION ARCHIVE (libarchutils.a)
+# ------------------------------------------------------------------------------
+%.l0.o: %.c
+	$(CC) $(C89_FLAGS) -D_POSIX_C_SOURCE=200809L -c $< -o $@
+
+libarchutils.a: $(LAYER0_OBJS)
+	@printf "\033[1;36m\033[1m==> Archiving Layer 0 foundation (libarchutils.a)...\033[0m\n"
+	$(AR) rcs $@ $(LAYER0_OBJS)
+	@printf "\033[1;32m==> libarchutils.a built cleanly (pure C89, zero external libs).\033[0m\n"
+
+# ------------------------------------------------------------------------------
+# TIER 1: Low-Level Pure ANSI C89 Core (`make runepkg`)
+# ------------------------------------------------------------------------------
+%.t1.o: %.c
+	$(CC) $(C89_FLAGS) -DRUNEPKG_STANDALONE_BUILD -c $< -o $@
+
+runepkg: libarchutils.a $(TIER1_C_OBJS)
+	$(CC) $(C89_FLAGS) $(TIER1_C_OBJS) libarchutils.a -o runepkg $(LDFLAGS)
+	@mkdir -p $(BIN_DIR) $(LIB_DIR) $(INC_DIR)
+	@cp -f runepkg $(BIN_DIR)/runepkg
+	@cp -f libarchutils.a $(LIB_DIR)/libarchutils.a
+	@if [ -f omnivault.h ]; then cp -f omnivault.h $(INC_DIR)/omnivault.h; fi
+	@printf "\033[1;32m\033[1m==> [Tier 1 C89] Built & staged runepkg cleanly in $(INSTALL_DIR)/.\033[0m\n"
+
+# ------------------------------------------------------------------------------
+# TIER 2: Enhanced C++ FFI Engine & Companion `runas` (`make` / `make all`)
+# ------------------------------------------------------------------------------
+%.t2.o: %.c
+	$(CC) $(C89_FLAGS) -DRUNEPKG_STANDALONE_BUILD -DRUNEPKG_EXTENDED_FFI -DENABLE_CPP_FFI -c $< -o $@
+
+%.t2.o: %.cc
+	$(CXX) $(CXX_FLAGS) -DRUNEPKG_EXTENDED_FFI -DENABLE_CPP_FFI -c $< -o $@
+
+runepkg-ext: libarchutils.a $(TIER2_C_OBJS) $(TIER2_CXX_OBJS)
+	$(CXX) $(CXX_FLAGS) $(TIER2_C_OBJS) $(TIER2_CXX_OBJS) libarchutils.a -o runepkg $(LDFLAGS)
+	@printf "\033[1;32m\033[1m==> [Tier 2 C++ FFI] Built enhanced network-capable runepkg cleanly.\033[0m\n"
+
+runas: libarchutils.a $(RUNAS_C_OBJS) $(TIER2_CXX_OBJS) $(RUNAS_CXX_OBJS)
+	$(CXX) $(CXX_FLAGS) $(RUNAS_C_OBJS) $(TIER2_CXX_OBJS) $(RUNAS_CXX_OBJS) libarchutils.a -o runas $(LDFLAGS)
+	@printf "\033[1;32m\033[1m==> [Tier 2 Companion] Built runas cleanly.\033[0m\n"
+
+all: runepkg-ext runas
+	@mkdir -p $(BIN_DIR) $(LIB_DIR) $(INC_DIR)
+	@cp -f runepkg $(BIN_DIR)/runepkg
+	@cp -f runas $(BIN_DIR)/runas
+	@cp -f libarchutils.a $(LIB_DIR)/libarchutils.a
+	@if [ -f omnivault.h ]; then cp -f omnivault.h $(INC_DIR)/omnivault.h; fi
+	@printf "\033[1;32m\033[1m==> [RunePKG Suite] Enhanced C++ FFI runepkg and runas built and staged in $(INSTALL_DIR)/!$(C_RESET)\n"
+
+build: all
+
+# ------------------------------------------------------------------------------
+# INDESTRUCTIBLE STATIC MUSL BUILD (`make musl-all` / `make static-musl`)
+# ------------------------------------------------------------------------------
+musl-all:
+	@printf "\033[1;36m\033[1m==> [Static musl] Forging 100%% statically linked runepkg & runas binaries...\033[0m\n"
+	@if command -v musl-gcc >/dev/null 2>&1; then \
+		$(MAKE) clean && \
+		$(MAKE) CC="musl-gcc" C89_FLAGS="$(C89_FLAGS)" libarchutils.a && \
+		$(MAKE) CC="musl-gcc" CXX="$(CXX)" C89_FLAGS="$(C89_FLAGS)" CXX_FLAGS="$(CXX_FLAGS)" LDFLAGS="-static -pthread" all; \
+		printf "\033[1;32m\033[1m==> [Static musl Complete] Statically linked runepkg & runas created.\033[0m\n"; \
+	else \
+		printf "\033[1;33mWarning: musl-gcc not found; attempting static build with host toolchain...\033[0m\n"; \
+		$(MAKE) clean && \
+		$(MAKE) LDFLAGS="-static -pthread" all; \
+	fi
+
+static-musl: musl-all
+
+# ------------------------------------------------------------------------------
+# CLEANUP & INSTALLATION
+# ------------------------------------------------------------------------------
+clean:
+	rm -f *.o *.l0.o *.t1.o *.t2.o libarchutils.a runepkg runas
+
+clean-all: clean
+	rm -rf _install build_qemu *.log *.profdata
+
+install: all
+	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include
+	cp -f runepkg $(DESTDIR)$(PREFIX)/bin/runepkg
+	chmod 755 $(DESTDIR)$(PREFIX)/bin/runepkg
+	if [ -f runas ]; then \
+		cp -f runas $(DESTDIR)$(PREFIX)/bin/runas; \
+		chmod 755 $(DESTDIR)$(PREFIX)/bin/runas; \
+	fi
+	cp -f libarchutils.a $(DESTDIR)$(PREFIX)/lib/libarchutils.a
+	if [ -f omnivault.h ]; then cp -f omnivault.h $(DESTDIR)$(PREFIX)/include/omnivault.h; fi
+	@printf "\033[1;32m==> Installed runepkg, runas, libarchutils.a, and omnivault.h into $(PREFIX)!\033[0m\n"
+
+install-runas: runas
+	mkdir -p $(DESTDIR)$(PREFIX)/bin
+	cp -f runas $(DESTDIR)$(PREFIX)/bin/runas
+	chmod 755 $(DESTDIR)$(PREFIX)/bin/runas
+	@printf "\033[1;32m==> Installed runas into $(DESTDIR)$(PREFIX)/bin/\033[0m\n"

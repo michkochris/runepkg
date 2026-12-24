@@ -1,0 +1,38 @@
+# Build Outputs & Staging Directories
+_install/
+runepkg/_install/
+*.o
+*.pic.o
+*.so.o
+*.d
+*.a
+*.so
+.config_*
+build_qemu/
+.compile.stamp
+
+# Musl Toolchain Forge Output Directories & Logs
+forge_musl/
+runepkg/forge_musl/
+toolchain/
+deps/
+build/
+forge.log
+*.log
+
+# Toolchain Tarball Downloads
+*.tgz
+*.tar.gz
+*.tar.xz
+*.tar.bz2
+
+# Local Root Static Binaries
+runepkg/runepkg
+runepkg/runas
+
+# IDE & Tooling Caches
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store

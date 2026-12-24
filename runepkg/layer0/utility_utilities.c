@@ -1,0 +1,1771 @@
+#include <time.h>
+/******************************************************************************
+- Filename:    utility_util.c
+- Author:      <michkochris@gmail.com>
+- Date:        2025-01-04
+- Description: Core utility functions — string manipulation, path canonicalization, file I/O, and subprocess execution
+- LICENSE:     GPLv3
+-
+- GPLv3 is the platinum shield of open source software and freedom.
+- Turning code into a permanent public asset that protects builders and users
+- from patent warfare and locked-down hardware.
+-
+ ******************************************************************************/
+
+#include "utility_portable.h"
+#include "utility_utilities.h"
+#include "utility_defensive.h"
+#ifdef ENABLE_CPP_FFI
+#include "runepkg_ffi.h"
+#endif
+#include "utility_exomatter.h"
+#include "utility_darkmatter.h"
+#include "utility_fluxmatter.h"
+#include "utility_submatter.h"
+#include "utility_rawmatter.h"
+#include "utility_voidmatter.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <errno.h>
+#include <ctype.h>
+#include <limits.h>
+#include <dirent.h>
+#include <libgen.h>
+#include <sys/ioctl.h>
+#include <fcntl.h>
+#include <time.h>
+#include <signal.h>
+#include <pwd.h>
+#include <grp.h>
+
+/* Define PATH_MAX if not defined */
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
+
+#if defined(__GNUC__) || defined(__clang__)
+#define UTILITY_WEAK __attribute__((weak))
+#else
+#define UTILITY_WEAK
+#endif
+
+UTILITY_WEAK int g_verbose_mode = 0;
+UTILITY_WEAK int g_debug_mode = 0;
+UTILITY_WEAK char *g_system_install_root = NULL;
+UTILITY_WEAK char *g_target_sysroot = NULL;
+UTILITY_WEAK char *g_target_arch = NULL;
+UTILITY_WEAK char *g_target_install_dir = NULL;
+UTILITY_WEAK char *g_dpkg_host = NULL;
+UTILITY_WEAK char *g_install_dir_internal = NULL;
+
+void utility_util_set_verbose(int verbose) {
+    g_verbose_mode = verbose ? 1 : 0;
+}
+
+int utility_util_get_verbose(void) {
+    return g_verbose_mode;
+}
+
+void utility_util_log_verbose(const char *format, ...) {
+    va_list args;
+    if (!g_verbose_mode) return;
+    
+    va_start(args, format);
+    printf("[VERBOSE] ");
+    vprintf(format, args);
+    va_end(args);
+}
+
+void utility_log_verbose(const char *format, ...) {
+    va_list args;
+    if (!g_verbose_mode) return;
+
+    va_start(args, format);
+    printf("[VERBOSE] ");
+    vprintf(format, args);
+    va_end(args);
+}
+
+void utility_util_log_debug(const char *format, ...) {
+    va_list args;
+    if (!g_debug_mode) return;
+    
+    va_start(args, format);
+    printf("[DEBUG] ");
+    vprintf(format, args);
+    va_end(args);
+}
+
+void utility_util_error(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    fprintf(stderr, "ERROR: ");
+    vfprintf(stderr, format, args);
+    va_end(args);
+}
+
+void utility_util_security_blocked(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    fprintf(stderr, "SECURITY: Blocked ");
+    vfprintf(stderr, format, args);
+    va_end(args);
+}
+
+/* --- Memory Management --- */
+
+void utility_util_free_and_null(char **ptr) {
+    if (ptr != NULL && *ptr != NULL) {
+        free(*ptr);
+        *ptr = NULL;
+    }
+}
+
+#include "utility_truematter.h"
+
+typedef struct {
+    char ***deps;
+    int *count;
+} elf_deps_ctx_t;
+
+static utility_matter_status_t elf_needed_cb(const char *libname, void *user_ctx) {
+    elf_deps_ctx_t *ctx = (elf_deps_ctx_t *)user_ctx;
+    *ctx->deps = (char **)realloc(*ctx->deps, sizeof(char *) * (*ctx->count + 1));
+    (*ctx->deps)[(*ctx->count)++] = strdup(libname);
+    return UTILITY_MATTER_OK;
+}
+
+int utility_util_get_elf_dependencies(const char *elf_path, const char *readelf_bin, char ***out_deps, int *out_count) {
+    elf_deps_ctx_t ctx;
+    (void)readelf_bin; /* Ignored, strictly parsing via C89 now */
+
+    if (!elf_path || !out_deps || !out_count) return -1;
+    *out_deps = NULL;
+    *out_count = 0;
+
+    ctx.deps = out_deps;
+    ctx.count = out_count;
+
+    if (utility_truematter_elf_get_needed(elf_path, elf_needed_cb, &ctx) != UTILITY_MATTER_OK) {
+        return -1;
+    }
+
+    return 0;
+}
+
+char *utility_util_trim_whitespace(char *str) {
+    char *end;
+    if (str == NULL) return NULL;
+
+    while (isspace((unsigned char)*str)) str++;
+
+    if (*str == 0)
+        return str;
+
+    end = str + strlen(str) - 1;
+    while (end > str && isspace((unsigned char)*end)) end--;
+
+    *(end + 1) = 0;
+
+    return str;
+}
+
+char *utility_util_safe_strncpy(char *dest, const char *src, size_t n) {
+    size_t src_len;
+    size_t copy_len;
+    if (!dest || !src || n == 0) {
+        return NULL;
+    }
+    src_len = strlen(src);
+    copy_len = (src_len >= n) ? (n - 1) : src_len;
+    memcpy(dest, src, copy_len);
+    dest[copy_len] = '\0';
+    return dest;
+}
+
+char *utility_secure_strcpy(char *dest, size_t dest_size, const char *src) {
+    return utility_util_safe_strncpy(dest, src, dest_size);
+}
+
+
+char *utility_util_concat_path(const char *dir, const char *file) {
+    return utility_secure_path_concat(dir, file);
+}
+
+/* --- Version Comparison (C89) --- */
+
+/* Debian character weights: ~ < (nothing) < letters < non-letters */
+static int vercmp_weight(int c) {
+    unsigned char uc = (unsigned char)c;
+    if (c == '~') return -1;
+    if (c == 0) return 0;
+    if (!isdigit(uc) && !isalpha(uc)) return (int)uc + 256;
+    return (int)uc;
+}
+
+/* Helper: Compare two version parts using Debian collation rules */
+static int compare_collation(const char *a, const char *b) {
+    const char *pa = a ? a : "";
+    const char *pb = b ? b : "";
+
+    while (*pa || *pb) {
+        /* Lexical part (up to first digit) */
+        while ((*pa && !isdigit((unsigned char)*pa)) || (*pb && !isdigit((unsigned char)*pb))) {
+            int wa = vercmp_weight((*pa && !isdigit((unsigned char)*pa)) ? (unsigned char)*pa : 0);
+            int wb = vercmp_weight((*pb && !isdigit((unsigned char)*pb)) ? (unsigned char)*pb : 0);
+            if (wa != wb) return (wa < wb) ? -1 : 1;
+            if (*pa && !isdigit((unsigned char)*pa)) pa++;
+            if (*pb && !isdigit((unsigned char)*pb)) pb++;
+        }
+
+        /* Numerical part */
+        if ((*pa && isdigit((unsigned char)*pa)) || (*pb && isdigit((unsigned char)*pb))) {
+            size_t len_a, len_b;
+            const char *start_a, *start_b;
+
+            while (*pa == '0') pa++;
+            while (*pb == '0') pb++;
+
+            start_a = pa;
+            while (*pa && isdigit((unsigned char)*pa)) pa++;
+
+            start_b = pb;
+            while (*pb && isdigit((unsigned char)*pb)) pb++;
+
+            len_a = (size_t)(pa - start_a);
+            len_b = (size_t)(pb - start_b);
+            if (len_a < len_b) return -1;
+            if (len_a > len_b) return 1;
+            {
+                int cmp = strncmp(start_a, start_b, len_a);
+                if (cmp != 0) return cmp;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Parse version into epoch, upstream, revision */
+static void parse_version(const char *version, long *epoch, char *upstream, char *revision) {
+    char *colon;
+    char *dash;
+
+    *epoch = 0;
+    utility_secure_strcpy(upstream, 256, version ? version : "");
+    revision[0] = '\0';
+
+    colon = strchr(upstream, ':');
+    if (colon) {
+        char *endptr = NULL;
+        long parsed_epoch;
+
+        *colon = '\0';
+        errno = 0;
+        if (upstream[0] != '\0') {
+            parsed_epoch = strtol(upstream, &endptr, 10);
+            if (errno == 0 && endptr != upstream && *endptr == '\0' && parsed_epoch >= 0) {
+                *epoch = parsed_epoch;
+            }
+        }
+        memmove(upstream, colon + 1, strlen(colon + 1) + 1);
+    }
+
+    dash = strrchr(upstream, '-');
+    if (dash) {
+        utility_secure_strcpy(revision, 256, dash + 1);
+        *dash = '\0';
+    }
+}
+
+int utility_util_compare_versions(const char *v1, const char *v2) {
+    long epoch1, epoch2;
+    char up1[256], up2[256], rev1[256], rev2[256];
+    int cmp;
+
+    if (!v1 || !v2) return v1 ? 1 : (v2 ? -1 : 0);
+    if (strcmp(v1, v2) == 0) return 0;
+
+    parse_version(v1, &epoch1, up1, rev1);
+    parse_version(v2, &epoch2, up2, rev2);
+
+    if (epoch1 < epoch2) return -1;
+    if (epoch1 > epoch2) return 1;
+
+    cmp = compare_collation(up1, up2);
+    if (cmp != 0) return cmp;
+
+    return compare_collation(rev1, rev2);
+}
+
+/* --- utility_tri_pkg_dep_t Parsing (C89) --- */
+
+void utility_util_free_dependency(utility_tri_pkg_dep_t *dep) {
+    if (!dep) return;
+    free(dep->package);
+    free(dep->qualifier);
+    free(dep->constraint);
+    dep->package = NULL;
+    dep->qualifier = NULL;
+    dep->constraint = NULL;
+}
+
+int utility_util_check_version_constraint(const char *installed_version, const char *constraint) {
+    char *cons;
+    char *cons_trim;
+    size_t op_len;
+    char op[3];
+    char ver[128];
+    char *ver_trim;
+    int cmp;
+    int result = -1;
+
+    if (!installed_version || !constraint) return -1;
+
+    cons = strdup(constraint);
+    if (!cons) return -1;
+    cons_trim = utility_util_trim_whitespace(cons);
+
+    /* Strip enclosing parentheses if present e.g. "(<< 2.23.52)" */
+    if (cons_trim[0] == '(') {
+        size_t tlen;
+        cons_trim++;
+        tlen = strlen(cons_trim);
+        if (tlen > 0 && cons_trim[tlen - 1] == ')') {
+            cons_trim[tlen - 1] = '\0';
+        }
+        cons_trim = utility_util_trim_whitespace(cons_trim);
+    }
+
+    op_len = strcspn(cons_trim, " 0123456789");
+    if (op_len == 0 || op_len > 2) {
+        free(cons);
+        return -1;
+    }
+
+    memset(op, 0, sizeof(op));
+    memcpy(op, cons_trim, op_len);
+    op[op_len] = '\0';
+
+    if (strlen(cons_trim + op_len) >= sizeof(ver)) {
+        free(cons);
+        return -1;
+    }
+    utility_secure_strcpy(ver, sizeof(ver), cons_trim + op_len);
+    ver_trim = utility_util_trim_whitespace(ver);
+
+    cmp = utility_util_compare_versions(installed_version, ver_trim);
+
+    if (strcmp(op, ">=") == 0) result = (cmp >= 0);
+    else if (strcmp(op, "<=") == 0) result = (cmp <= 0);
+    else if (strcmp(op, "==") == 0 || strcmp(op, "=") == 0) result = (cmp == 0);
+    else if (strcmp(op, "!=") == 0) result = (cmp != 0);
+    else if (strcmp(op, ">") == 0 || strcmp(op, ">>") == 0) result = (cmp > 0);
+    else if (strcmp(op, "<") == 0 || strcmp(op, "<<") == 0) result = (cmp < 0);
+    else result = -1;
+
+    utility_util_log_debug("check_version_constraint(installed='%s', constraint='%s') -> op='%s' ver='%s' cmp=%d result=%d\n",
+        installed_version, cons_trim, op, ver_trim, cmp, result);
+
+    free(cons);
+    return result;
+}
+
+
+/* --- Path Containment Check (C89, normalizes '.' and '..') --- */
+
+static int normalize_path_segments(const char *input, char *out, size_t out_sz) {
+    char buf[PATH_MAX * 2];
+    char *segs[256];
+    int depth = 0;
+    char *tok;
+    size_t pos = 0;
+    int k;
+
+    if (!input || !out || out_sz == 0) return -1;
+    if (strlen(input) >= sizeof(buf)) return -1;
+
+    strcpy(buf, input);
+    tok = strtok(buf, "/");
+    while (tok) {
+        if (strcmp(tok, ".") == 0 || tok[0] == '\0') {
+            /* skip */
+        } else if (strcmp(tok, "..") == 0) {
+            if (depth > 0) {
+                depth--;
+            } else {
+                return -1; /* escaped above root/base */
+            }
+        } else {
+            if (depth >= 256) return -1;
+            segs[depth++] = tok;
+        }
+        tok = strtok(NULL, "/");
+    }
+
+    out[0] = '\0';
+    if (depth == 0) {
+        if (out_sz < 2) return -1;
+        out[0] = '/';
+        out[1] = '\0';
+        return 0;
+    }
+
+    for (k = 0; k < depth; k++) {
+        size_t slen = strlen(segs[k]);
+        if (pos + 1 + slen >= out_sz) return -1;
+        out[pos++] = '/';
+        memcpy(out + pos, segs[k], slen);
+        pos += slen;
+    }
+    out[pos] = '\0';
+    return 0;
+}
+
+int utility_util_is_path_under_dir(const char *path, const char *dir) {
+    char resolved_dir[PATH_MAX];
+    char target_path[PATH_MAX * 2];
+    char work_path[PATH_MAX * 2];
+    char resolved_parent[PATH_MAX];
+    char canonical_target[PATH_MAX * 2];
+    char *real_dir;
+    char *real_parent;
+    char *last_slash;
+    size_t dir_len;
+
+    if (!path || !dir) return -1;
+
+    utility_util_create_dir_recursive(dir, 0755);
+
+    real_dir = realpath(dir, NULL);
+    if (!real_dir) return 0;
+    if (strlen(real_dir) >= sizeof(resolved_dir)) {
+        free(real_dir);
+        return 0;
+    }
+    strcpy(resolved_dir, real_dir);
+    free(real_dir);
+
+    if (path[0] == '/') {
+        if (strlen(path) >= sizeof(target_path)) return 0;
+        strcpy(target_path, path);
+    } else {
+        int written = snprintf(target_path, sizeof(target_path), "%s/%s", resolved_dir, path);
+        if (written < 0 || (size_t)written >= sizeof(target_path)) return 0;
+    }
+
+    strcpy(work_path, target_path);
+    real_parent = NULL;
+    while (1) {
+        real_parent = realpath(work_path, NULL);
+        if (real_parent) {
+            break;
+        }
+        last_slash = strrchr(work_path, '/');
+        if (!last_slash || last_slash == work_path) {
+            break;
+        }
+        *last_slash = '\0';
+    }
+
+    if (real_parent) {
+        if (strlen(real_parent) >= sizeof(resolved_parent)) {
+            free(real_parent);
+            return 0;
+        }
+        strcpy(resolved_parent, real_parent);
+        free(real_parent);
+
+        {
+            size_t parent_len = strlen(work_path);
+            const char *remainder = target_path + parent_len;
+            int written = snprintf(canonical_target, sizeof(canonical_target), "%s%s", resolved_parent, remainder);
+            if (written < 0 || (size_t)written >= sizeof(canonical_target)) return 0;
+        }
+    } else {
+        if (normalize_path_segments(target_path, canonical_target, sizeof(canonical_target)) != 0) {
+            return 0;
+        }
+    }
+
+    dir_len = strlen(resolved_dir);
+    if (strcmp(resolved_dir, "/") == 0) {
+        return 1;
+    }
+    if (strncmp(canonical_target, resolved_dir, dir_len) != 0) {
+        return 0;
+    }
+    if (canonical_target[dir_len] != '\0' && canonical_target[dir_len] != '/') {
+        return 0;
+    }
+
+    return 1;
+}
+
+/* --- File System Operations --- */
+
+int utility_util_file_exists(const char *filepath) {
+    return (access(filepath, F_OK) == 0);
+}
+
+int utility_util_is_directory(const char *path) {
+    struct stat st;
+    if (stat(path, &st) == 0) {
+        return S_ISDIR(st.st_mode);
+    }
+    return 0;
+}
+
+int utility_util_is_dir_empty(const char *path) {
+    DIR *dir;
+    struct dirent *entry;
+    if (!path || !utility_util_is_directory(path)) return 1;
+    dir = opendir(path);
+    if (!dir) return 1;
+    while ((entry = readdir(dir)) != NULL) {
+        if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+            closedir(dir);
+            return 0;
+        }
+    }
+    closedir(dir);
+    return 1;
+}
+
+int utility_util_create_dir_recursive(const char *path, mode_t mode) {
+    char *temp_path = NULL;
+    char *p = NULL;
+    size_t len;
+    int ret = 0;
+
+    if (!path) {
+        utility_util_log_debug("create_dir_recursive: NULL path provided.\n");
+        return -1;
+    }
+
+    temp_path = strdup(path);
+    if (!temp_path) {
+        perror("strdup failed in create_dir_recursive");
+        return -1;
+    }
+
+    len = strlen(temp_path);
+    if (len > 0 && temp_path[len - 1] == '/') {
+        temp_path[len - 1] = '\0';
+    }
+
+    if (temp_path[0] == '\0' || strcmp(temp_path, ".") == 0 ||
+        (temp_path[0] == '/' && (len == 1 || (len > 1 && temp_path[1] == '\0')))) {
+        free(temp_path);
+        return 0;
+    }
+
+    for (p = temp_path + 1; *p; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(temp_path, mode) == -1) {
+                if (errno != EEXIST) {
+                    perror("Failed to create directory");
+                    fprintf(stderr, "Directory: %s\n", temp_path);
+                    ret = -1;
+                    break;
+                } else {
+                    struct stat st;
+                    if (stat(temp_path, &st) == 0) {
+                        if (!S_ISDIR(st.st_mode)) {
+                            fprintf(stderr, "\033[1;31m[error]\033[0m Path exists but is not a directory: %s\n", temp_path);
+                            ret = -1;
+                            break;
+                        }
+                    }
+                }
+            }
+            utility_util_log_debug("Created directory: %s\n", temp_path);
+            *p = '/';
+        }
+    }
+    if (ret == 0 && temp_path[0] != '\0' && strcmp(temp_path, ".") != 0 && strcmp(temp_path, "/") != 0) {
+        if (mkdir(temp_path, mode) == -1) {
+            if (errno != EEXIST) {
+                perror("Failed to create final directory");
+                fprintf(stderr, "Directory: %s\n", temp_path);
+                ret = -1;
+            } else {
+                struct stat st;
+                if (stat(temp_path, &st) == 0 && !S_ISDIR(st.st_mode)) {
+                    fprintf(stderr, "\033[1;31m[error]\033[0m Path exists but is not a directory: %s\n", temp_path);
+                    ret = -1;
+                }
+            }
+        }
+    }
+
+    free(temp_path);
+    return ret;
+}
+
+char *utility_util_read_file_content(const char *filepath, size_t *len) {
+    FILE *f = fopen(filepath, "rb");
+    long file_size_long;
+    size_t file_size;
+    char *buffer;
+    size_t bytes_read;
+
+    if (!f) {
+        if (len) *len = 0;
+        return NULL;
+    }
+
+    fseek(f, 0, SEEK_END);
+    file_size_long = ftell(f);
+    if (file_size_long == -1) {
+        perror("ftell error");
+        fclose(f);
+        if (len) *len = 0;
+        return NULL;
+    }
+    file_size = (size_t)file_size_long;
+    fseek(f, 0, SEEK_SET);
+
+    buffer = (char *)malloc(file_size + 1);
+    if (!buffer) {
+        utility_util_error("Memory allocation failed for file content\n");
+        fclose(f);
+        if (len) *len = 0;
+        return NULL;
+    }
+
+    bytes_read = fread(buffer, 1, file_size, f);
+    if (bytes_read != file_size) {
+        utility_util_log_verbose("Warning: Mismatch in expected vs. actual bytes read for %s\n", filepath);
+    }
+    buffer[bytes_read] = '\0';
+
+    fclose(f);
+    if (len) *len = bytes_read;
+    return buffer;
+}
+
+int utility_util_copy_file(const char *source_path, const char *destination_path) {
+    FILE *src, *dest;
+    char buffer[65536];
+    size_t bytes;
+    int ret = 0;
+    struct stat st;
+
+    src = fopen(source_path, "rb");
+    if (!src) {
+        perror("Error opening source file for copy");
+        fprintf(stderr, "Source: %s\n", source_path);
+        return -1;
+    }
+
+    dest = fopen(destination_path, "wb");
+    if (!dest) {
+        perror("Error opening destination file for copy");
+        fprintf(stderr, "Destination: %s\n", destination_path);
+        fclose(src);
+        return -1;
+    }
+
+    while (!feof(src) && !ferror(src)) {
+        bytes = fread(buffer, 1, sizeof(buffer), src);
+        if (bytes == 0) break;
+        if (fwrite(buffer, 1, bytes, dest) != bytes) {
+            perror("Error writing to destination file during copy");
+            ret = -1;
+            break;
+        }
+    }
+
+    if (ferror(src)) {
+        perror("Error reading from source file during copy");
+        ret = -1;
+    }
+
+    fclose(src);
+    fclose(dest);
+
+    if (lstat(source_path, &st) == 0) {
+        if (getuid() == 0) {
+            if (chown(destination_path, st.st_uid, st.st_gid) == -1) {
+                perror("Warning: Could not set ownership on copied file");
+            }
+        }
+        if (chmod(destination_path, st.st_mode & 07777) == -1) {
+            perror("Warning: Could not set permissions on copied file");
+        }
+    } else {
+        perror("Warning: Could not get source file permissions for copy");
+    }
+
+    return ret;
+}
+
+int utility_util_copy_dir_recursive(const char *src_dir, const char *dst_dir) {
+    DIR *dp;
+    struct dirent *entry;
+    struct stat st;
+
+    if (!src_dir || !dst_dir) return -1;
+
+    dp = opendir(src_dir);
+    if (!dp) {
+        utility_util_error("Could not open source directory for copying: %s\n", src_dir);
+        return -1;
+    }
+
+    if (utility_util_create_dir_recursive(dst_dir, 0755) != 0) {
+        closedir(dp);
+        return -1;
+    }
+
+    while ((entry = readdir(dp)) != NULL) {
+        char *src_path;
+        char *dst_path;
+
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+
+        src_path = utility_util_concat_path(src_dir, entry->d_name);
+        dst_path = utility_util_concat_path(dst_dir, entry->d_name);
+
+        if (!src_path || !dst_path) {
+            utility_util_free_and_null(&src_path);
+            utility_util_free_and_null(&dst_path);
+            closedir(dp);
+            return -1;
+        }
+
+        if (lstat(src_path, &st) != 0) {
+            utility_util_free_and_null(&src_path);
+            utility_util_free_and_null(&dst_path);
+            continue;
+        }
+
+        if (S_ISDIR(st.st_mode)) {
+            if (utility_util_copy_dir_recursive(src_path, dst_path) != 0) {
+                utility_util_free_and_null(&src_path);
+                utility_util_free_and_null(&dst_path);
+                closedir(dp);
+                return -1;
+            }
+        } else if (S_ISLNK(st.st_mode)) {
+            char link_target[PATH_MAX];
+            ssize_t len = readlink(src_path, link_target, sizeof(link_target) - 1);
+            if (len != -1) {
+                link_target[len] = '\0';
+                unlink(dst_path);
+                if (symlink(link_target, dst_path) != 0) {
+                    /* ignore error if symlink creation failed */
+                }
+            }
+        } else if (S_ISREG(st.st_mode)) {
+            utility_util_copy_file(src_path, dst_path);
+        }
+
+        utility_util_free_and_null(&src_path);
+        utility_util_free_and_null(&dst_path);
+    }
+
+    closedir(dp);
+    return 0;
+}
+
+/* --- Configuration File Operations --- */
+
+char *utility_util_expand_vars(const char *input) {
+    char *result;
+    const char *p = input;
+    size_t res_size = 1024;
+    size_t res_len = 0;
+
+    if (!input) return NULL;
+
+    result = (char *)utility_secure_malloc(res_size);
+    if (!result) return NULL;
+
+    while (*p) {
+        if (*p == '$' && *(p + 1) == '{') {
+            const char *end = strchr(p + 2, '}');
+            if (end) {
+                size_t var_len = (size_t)(end - (p + 2));
+                char var_name[256];
+                const char *val = NULL;
+                char pwd_buf[PATH_MAX];
+
+                if (var_len < sizeof(var_name)) {
+                    memcpy(var_name, p + 2, var_len);
+                    var_name[var_len] = '\0';
+
+                    if (strcmp(var_name, "pwd") == 0) {
+                        if (getcwd(pwd_buf, sizeof(pwd_buf))) {
+                            val = pwd_buf;
+                        }
+                    } else {
+                        val = getenv(var_name);
+                    }
+
+                    if (val) {
+                        size_t val_len = strlen(val);
+                        while (res_len + val_len + 1 >= res_size) {
+                            void *temp;
+                            res_size *= 2;
+                            temp = utility_secure_realloc(result, res_size);
+                            if (!temp) {
+                                free(result);
+                                return NULL;
+                            }
+                            result = (char *)temp;
+                        }
+                        memcpy(result + res_len, val, val_len);
+                        res_len += val_len;
+                        result[res_len] = '\0';
+                        p = end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        /* Literal character */
+        if (res_len + 1 >= res_size) {
+            void *temp;
+            res_size *= 2;
+            temp = utility_secure_realloc(result, res_size);
+            if (!temp) {
+                free(result);
+                return NULL;
+            }
+            result = (char *)temp;
+        }
+        result[res_len++] = *p++;
+        result[res_len] = '\0';
+    }
+
+    return result;
+}
+
+char *utility_util_get_config_value(const char *filepath, const char *key, char separator) {
+    FILE *file = fopen(filepath, "r");
+    char line[PATH_MAX * 2];
+    char *value = NULL;
+    size_t key_len = strlen(key);
+
+    if (file == NULL) {
+        utility_util_log_debug("Failed to open config file '%s'. Error: %s\n", filepath, strerror(errno));
+        return NULL;
+    }
+
+    while (fgets(line, sizeof(line), file) != NULL) {
+        char *trimmed_line = utility_util_trim_whitespace(line);
+        char *potential_separator;
+        char *start_of_value;
+        char *raw_value;
+        char *trimmed_value;
+
+        if (strlen(trimmed_line) == 0 || trimmed_line[0] == '#') {
+            continue;
+        }
+
+        if (strncmp(trimmed_line, key, key_len) != 0) {
+            continue;
+        }
+
+        potential_separator = trimmed_line + key_len;
+        while (*potential_separator != '\0' && isspace((unsigned char)*potential_separator)) {
+            potential_separator++;
+        }
+
+        if (*potential_separator != separator) {
+            continue;
+        }
+
+        start_of_value = potential_separator + 1;
+        while (*start_of_value != '\0' && isspace((unsigned char)*start_of_value)) {
+            start_of_value++;
+        }
+
+        raw_value = strdup(start_of_value);
+        if (!raw_value) {
+            break;
+        }
+
+        trimmed_value = utility_util_trim_whitespace(raw_value);
+
+        if (trimmed_value[0] == '~' && (trimmed_value[1] == '/' || trimmed_value[1] == '\0')) {
+            char *home_dir = getenv("HOME");
+            if (home_dir) {
+                size_t home_len = strlen(home_dir);
+                size_t value_len = strlen(trimmed_value);
+                value = (char *)malloc(home_len + value_len + 1);
+                if (value) {
+                    snprintf(value, home_len + value_len + 1, "%s%s", home_dir, trimmed_value + 1);
+                    free(raw_value);
+                } else {
+                    free(raw_value);
+                    value = NULL;
+                }
+            } else {
+                free(raw_value);
+                value = NULL;
+            }
+        } else {
+            value = raw_value;
+        }
+
+        /* Perform variable expansion (${VAR}, ${pwd}) on the value */
+        if (value) {
+            char *expanded = utility_util_expand_vars(value);
+            if (expanded) {
+                free(value);
+                value = expanded;
+            }
+        }
+        break;
+    }
+
+    fclose(file);
+    if (value) {
+        utility_util_log_debug("Collected config '%s' = '%s' from '%s'\n", key, value, filepath);
+    } else {
+        utility_util_log_debug("No config value for '%s' in '%s'\n", key, filepath);
+    }
+    return value;
+}
+
+int utility_util_parse_yes_no(const char *s, int default_val) {
+    char buf[32];
+    size_t j = 0;
+    size_t i;
+
+    if (!s || s[0] == '\0')
+        return default_val;
+
+    for (i = 0; s[i] && j + 1 < sizeof(buf); i++)
+        buf[j++] = (char)tolower((unsigned char)s[i]);
+    buf[j] = '\0';
+
+    if (strcmp(buf, "yes") == 0 || strcmp(buf, "1") == 0 || strcmp(buf, "1") == 0 || strcmp(buf, "on") == 0)
+        return 1;
+    if (strcmp(buf, "no") == 0 || strcmp(buf, "0") == 0 || strcmp(buf, "0") == 0 || strcmp(buf, "off") == 0)
+        return 0;
+    return default_val;
+}
+
+int utility_util_confirm(const char *prompt) {
+    char resp[16];
+    printf("%s [y/N] ", prompt);
+    fflush(stdout);
+    if (fgets(resp, sizeof(resp), stdin) && (resp[0] == 'y' || resp[0] == 'Y')) {
+        return 1;
+    }
+    return 0;
+}
+
+/* --- Command Execution --- */
+
+float utility_util_get_load_factor(void) {
+    double load1 = 0.0;
+    long num_cores = sysconf(_SC_NPROCESSORS_ONLN);
+    FILE *fp;
+    double cpu_factor;
+    unsigned long mem_total = 0, mem_available = 0;
+    double mem_factor = 0.0;
+
+    if (num_cores < 1) num_cores = 1;
+
+    /* 1. CPU Load Average */
+    fp = fopen("/proc/loadavg", "r");
+    if (fp) {
+        if (fscanf(fp, "%lf", &load1) != 1) load1 = 0.0;
+        fclose(fp);
+    }
+    cpu_factor = load1 / (double)num_cores;
+
+    /* 2. Memory Pressure */
+    fp = fopen("/proc/meminfo", "r");
+    if (fp) {
+        char line[256];
+        while (fgets(line, sizeof(line), fp)) {
+            if (strncmp(line, "MemTotal:", 9) == 0) sscanf(line + 9, "%lu", &mem_total);
+            else if (strncmp(line, "MemAvailable:", 13) == 0) sscanf(line + 13, "%lu", &mem_available);
+            if (mem_total > 0 && mem_available > 0) break;
+        }
+        fclose(fp);
+        if (mem_total > 0) mem_factor = (double)(mem_total - mem_available) / (double)mem_total;
+    }
+
+    /* Memory Penalty: if >90% used, escalate load factor to trigger throttling */
+    if (mem_factor > 0.90) {
+        double memory_penalty = (mem_factor - 0.90) * 5.0;
+        if (memory_penalty > cpu_factor) return (float)(memory_penalty > 1.0 ? 1.0 : memory_penalty);
+    }
+
+    return (float)cpu_factor;
+}
+
+/* Host-shell fork()/execvp() command runners live in utility_exec.c (excluded from Layer 0 libarchutils.a) */
+
+/* --- .deb Package Operations --- */
+
+int utility_util_extract_deb_complete(const char *deb_path, const char *extract_dir) {
+    char *control_extract_dir;
+    char *data_extract_dir;
+#ifdef ENABLE_CPP_FFI
+    char sanitized_extract[PATH_MAX];
+#endif
+
+    if (!deb_path || !extract_dir) {
+        utility_util_error("extract_deb_complete: NULL deb_path or extract_dir.\n");
+        return -1;
+    }
+
+#ifdef ENABLE_CPP_FFI
+    if (!utility_security_sanitize_path(extract_dir, ".", sanitized_extract, sizeof(sanitized_extract))) {
+        utility_util_security_blocked("Top-level extraction directory fails security path sanitization: %s\n", extract_dir);
+        return -1;
+    }
+    utility_security_apply_rlimits((size_t)2048 * 1024 * 1024, 1024);
+#endif
+
+    utility_util_log_verbose("Starting complete .deb extraction of '%s' to '%s'\n", deb_path, extract_dir);
+
+    utility_util_create_dir_recursive(extract_dir, 0777);
+    chmod(extract_dir, 0777);
+
+    if (!utility_util_file_exists(deb_path)) {
+        utility_util_error(".deb file not found: %s\n", deb_path);
+        return -1;
+    }
+
+    control_extract_dir = utility_util_concat_path(extract_dir, "control");
+    data_extract_dir = utility_util_concat_path(extract_dir, "data");
+
+    if (!control_extract_dir || !data_extract_dir) {
+        utility_util_error("Failed to create extraction directory paths.\n");
+        utility_util_free_and_null(&control_extract_dir);
+        utility_util_free_and_null(&data_extract_dir);
+        return -1;
+    }
+
+    utility_util_create_dir_recursive(control_extract_dir, 0777);
+    utility_util_create_dir_recursive(data_extract_dir, 0777);
+
+    {
+        utility_deb_extract_opts_t opts;
+        utility_matter_status_t st;
+        memset(&opts, 0, sizeof(opts));
+        opts.sysroot         = extract_dir;
+        opts.control_out_dir = control_extract_dir;
+        opts.data_out_dir    = data_extract_dir;
+        opts.max_total_bytes = (uint64_t)1024U * 1024U * 1024U; /* 1 GiB bomb guard */
+
+        st = utility_exomatter_extract_deb(deb_path, &opts);
+        if (st != UTILITY_MATTER_OK) {
+            utility_util_error("Failed to extract .deb via utility_exomatter: %s\n", utility_matter_strerror(st));
+            utility_util_free_and_null(&control_extract_dir);
+            utility_util_free_and_null(&data_extract_dir);
+            return -1;
+        }
+    }
+
+    utility_util_free_and_null(&control_extract_dir);
+    utility_util_free_and_null(&data_extract_dir);
+
+    utility_util_log_verbose("Complete .deb extraction finished successfully.\n");
+    utility_util_log_verbose("Control files extracted to: %s/control/\n", extract_dir);
+    utility_util_log_verbose("Data files extracted to: %s/data/\n", extract_dir);
+
+    return 0;
+}
+
+static utility_matter_status_t create_tar_compressed(
+    const char       *src_dir,
+    const char       *out_archive_path,
+    utility_format_t  fmt
+) {
+    char tmp_tar_path[PATH_MAX];
+    int tar_fd;
+    int out_fd;
+    utility_stream_t tar_out_s;
+    utility_raw_fd_ctx_t tar_out_ctx;
+    utility_stream_t tar_in_s;
+    utility_raw_fd_ctx_t tar_in_ctx;
+    utility_stream_t comp_out_s;
+    utility_raw_fd_ctx_t comp_out_ctx;
+    utility_matter_status_t status;
+
+    snprintf(tmp_tar_path, sizeof(tmp_tar_path), "%s.tmp.tar", out_archive_path);
+
+    tar_fd = open(tmp_tar_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (tar_fd < 0) return utility_matter_errno_to_status(errno);
+
+    utility_rawmatter_init_fd_stream(&tar_out_s, &tar_out_ctx, tar_fd, 1, 0);
+    status = utility_submatter_create_tar(src_dir, &tar_out_s, NULL);
+    utility_rawmatter_close(&tar_out_s);
+
+    if (status != UTILITY_MATTER_OK) {
+        unlink(tmp_tar_path);
+        return status;
+    }
+
+    tar_fd = open(tmp_tar_path, O_RDONLY);
+    if (tar_fd < 0) {
+        unlink(tmp_tar_path);
+        return utility_matter_errno_to_status(errno);
+    }
+
+    out_fd = open(out_archive_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out_fd < 0) {
+        close(tar_fd);
+        unlink(tmp_tar_path);
+        return utility_matter_errno_to_status(errno);
+    }
+
+    utility_rawmatter_init_fd_stream(&tar_in_s, &tar_in_ctx, tar_fd, 1, 0);
+    utility_rawmatter_init_fd_stream(&comp_out_s, &comp_out_ctx, out_fd, 1, 0);
+
+    status = utility_fluxmatter_compress_stream(&tar_in_s, &comp_out_s, fmt);
+
+    utility_rawmatter_close(&tar_in_s);
+    utility_rawmatter_close(&comp_out_s);
+    unlink(tmp_tar_path);
+
+    return status;
+}
+
+int utility_util_create_deb(const char *source_dir, const char *output_deb) {
+    char *abs_source;
+    char *control_dir;
+    char *data_dir;
+    char stage_root[PATH_MAX];
+    char stage_data[PATH_MAX];
+    int used_stage_data = 0;
+    char cwd[PATH_MAX];
+    char deb_bin_path[PATH_MAX];
+    char control_tar[PATH_MAX];
+    char data_tar[PATH_MAX];
+    FILE *f;
+    char *abs_output;
+    const char *member_paths[3];
+    utility_matter_status_t st;
+    utility_format_t control_fmt = UTILITY_FMT_GZIP;
+    utility_format_t data_fmt = UTILITY_FMT_XZ;
+
+    if (!source_dir || !output_deb) {
+        utility_util_error("create_deb: NULL source_dir or output_deb.\n");
+        return -1;
+    }
+
+    abs_source = realpath(source_dir, NULL);
+    if (!abs_source) {
+        perror("realpath source_dir");
+        return -1;
+    }
+
+    utility_util_log_verbose("Building .deb package: %s from %s\n", output_deb, abs_source);
+
+    snprintf(stage_root, sizeof(stage_root), "/tmp/runepkg_build_%ld", (long)getpid());
+    utility_util_create_dir_recursive(stage_root, 0700);
+
+    control_dir = utility_util_concat_path(abs_source, "control");
+    if (!utility_util_file_exists(control_dir)) {
+        free(control_dir);
+        control_dir = utility_util_concat_path(abs_source, "DEBIAN");
+    }
+
+    if (!utility_util_file_exists(control_dir)) {
+        utility_util_error("Control directory not found (expected 'control/' or 'DEBIAN/'): %s\n", abs_source);
+        free(control_dir); free(abs_source);
+        return -1;
+    }
+
+    data_dir = utility_util_concat_path(abs_source, "data");
+    if (!utility_util_file_exists(data_dir)) {
+        /* Standard dpkg-deb -b layout: payload sits directly in abs_source alongside DEBIAN/ */
+        DIR *d;
+        struct dirent *ent;
+        free(data_dir);
+        snprintf(stage_data, sizeof(stage_data), "%s/payload", stage_root);
+        utility_util_create_dir_recursive(stage_data, 0755);
+        used_stage_data = 1;
+        d = opendir(abs_source);
+        if (d) {
+            while ((ent = readdir(d)) != NULL) {
+                char *src_child;
+                char *dst_child;
+                struct stat cst;
+                if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
+                if (strcmp(ent->d_name, "DEBIAN") == 0 || strcmp(ent->d_name, "control") == 0) continue;
+                src_child = utility_util_concat_path(abs_source, ent->d_name);
+                dst_child = utility_util_concat_path(stage_data, ent->d_name);
+                if (src_child && dst_child && lstat(src_child, &cst) == 0) {
+                    if (S_ISDIR(cst.st_mode)) {
+                        utility_util_copy_dir_recursive(src_child, dst_child);
+                    } else if (S_ISLNK(cst.st_mode)) {
+                        char lbuf[PATH_MAX];
+                        ssize_t llen = readlink(src_child, lbuf, sizeof(lbuf) - 1);
+                        if (llen >= 0) {
+                            lbuf[llen] = '\0';
+                            symlink(lbuf, dst_child);
+                        }
+                    } else {
+                        utility_util_copy_file(src_child, dst_child);
+                    }
+                }
+                free(src_child);
+                free(dst_child);
+            }
+            closedir(d);
+        }
+        data_dir = strdup(stage_data);
+    }
+
+    if (!getcwd(cwd, sizeof(cwd))) {
+        perror("getcwd");
+        free(control_dir); free(data_dir); free(abs_source);
+        return -1;
+    }
+
+    /* 1. Create debian-binary */
+    snprintf(deb_bin_path, sizeof(deb_bin_path), "%s/debian-binary", stage_root);
+    f = fopen(deb_bin_path, "w");
+    if (!f) {
+        perror("fopen debian-binary");
+        free(control_dir); free(data_dir); free(abs_source);
+        return -1;
+    }
+    fprintf(f, "2.0\n");
+    fclose(f);
+
+    /* Fallback to RAW if requested compression codec is not compiled in */
+    if (!utility_fluxmatter_has_codec(UTILITY_FMT_GZIP)) control_fmt = UTILITY_FMT_RAW;
+    if (!utility_fluxmatter_has_codec(UTILITY_FMT_XZ)) {
+        data_fmt = utility_fluxmatter_has_codec(UTILITY_FMT_GZIP) ? UTILITY_FMT_GZIP : UTILITY_FMT_RAW;
+    }
+
+    /* 2. Create control.tar.gz (or control.tar) */
+    snprintf(control_tar, sizeof(control_tar), "%s/%s", stage_root,
+        (control_fmt == UTILITY_FMT_GZIP) ? "control.tar.gz" : "control.tar");
+
+    st = create_tar_compressed(control_dir, control_tar, control_fmt);
+    if (st != UTILITY_MATTER_OK) {
+        utility_util_error("Failed to create %s: %s\n", control_tar, utility_matter_strerror(st));
+        free(control_dir); free(data_dir); free(abs_source);
+        return -1;
+    }
+
+    /* 3. Create data.tar.xz (or data.tar.gz / data.tar) */
+    snprintf(data_tar, sizeof(data_tar), "%s/%s", stage_root,
+        (data_fmt == UTILITY_FMT_XZ) ? "data.tar.xz" :
+        (data_fmt == UTILITY_FMT_GZIP) ? "data.tar.gz" : "data.tar");
+
+    st = create_tar_compressed(data_dir, data_tar, data_fmt);
+    if (st != UTILITY_MATTER_OK) {
+        utility_util_error("Failed to create %s: %s\n", data_tar, utility_matter_strerror(st));
+        free(control_dir); free(data_dir); free(abs_source);
+        return -1;
+    }
+
+    /* 4. Assemble output.deb via native C89 ar container writer */
+    abs_output = (output_deb[0] == '/') ? strdup(output_deb) : utility_util_concat_path(cwd, output_deb);
+
+    member_paths[0] = deb_bin_path;
+    member_paths[1] = control_tar;
+    member_paths[2] = data_tar;
+
+    st = utility_darkmatter_create_ar(abs_output, member_paths, 3);
+    if (st != UTILITY_MATTER_OK) {
+        utility_util_error("Failed to assemble %s: %s\n", abs_output, utility_matter_strerror(st));
+        free(control_dir); free(data_dir); free(abs_output); free(abs_source);
+        return -1;
+    }
+
+    unlink(deb_bin_path);
+    unlink(control_tar);
+    unlink(data_tar);
+    if (used_stage_data) {
+        utility_rm_opts_t rmo;
+        memset(&rmo, 0, sizeof(rmo));
+        rmo.recursive = 1;
+        rmo.force = 1;
+        utility_voidmatter_remove(&rmo, stage_root);
+    } else {
+        rmdir(stage_root);
+    }
+
+    utility_util_log_verbose(".deb package built successfully via native C89 matter: %s\n", abs_output);
+
+    (void)abs_output;
+
+    free(control_dir); free(data_dir); free(abs_output); free(abs_source);
+    return 0;
+}
+
+int utility_util_init_fhs(const char *root) {
+    const char *dirs[16];
+    int num_dirs = 16;
+    int i;
+    char *etc_dir;
+
+    if (!root) return -1;
+
+    /* Standard LFS-style directories */
+    dirs[0] = "bin"; dirs[1] = "sbin"; dirs[2] = "etc"; dirs[3] = "lib";
+    dirs[4] = "lib64"; dirs[5] = "usr/bin"; dirs[6] = "usr/sbin"; dirs[7] = "usr/lib";
+    dirs[8] = "usr/local/bin"; dirs[9] = "var/lib/dpkg"; dirs[10] = "var/log";
+    dirs[11] = "tmp"; dirs[12] = "root"; dirs[13] = "proc"; dirs[14] = "sys"; dirs[15] = "dev";
+
+    utility_util_log_verbose("Initializing FHS skeleton in: %s\n", root);
+
+    for (i = 0; i < num_dirs; i++) {
+        char *path = utility_util_concat_path(root, dirs[i]);
+        if (path) {
+            if (!utility_util_file_exists(path)) {
+                utility_util_create_dir_recursive(path, 0755);
+            }
+            free(path);
+        }
+    }
+
+    /* Create basic /etc/passwd if it doesn't exist */
+    etc_dir = utility_util_concat_path(root, "etc");
+    if (etc_dir) {
+        char *passwd = utility_util_concat_path(etc_dir, "passwd");
+        if (passwd && !utility_util_file_exists(passwd)) {
+            FILE *f = fopen(passwd, "w");
+            if (f) {
+                fprintf(f, "root:x:0:0:root:/root:/bin/sh\n");
+                fclose(f);
+            }
+        }
+        free(passwd);
+        free(etc_dir);
+    }
+
+    return 0;
+}
+
+char **parse_depends(const char *depends) {
+    int count = 1;
+    const char *p;
+    char **result;
+    char *copy;
+    char *token;
+    int i = 0;
+
+    if (!depends || *depends == '\0') return NULL;
+
+    for (p = depends; *p; p++) {
+        if (*p == ',') count++;
+    }
+
+    result = calloc(count + 1, sizeof(char*));
+    if (!result) return NULL;
+
+    copy = strdup(depends);
+    if (!copy) {
+        free(result);
+        return NULL;
+    }
+
+    token = strtok(copy, ",");
+    while (token && i < count) {
+        char *pipe;
+        char *end;
+        char *extra;
+        char *clean_name;
+
+        while (*token == ' ' || *token == '\t') token++;
+
+        pipe = strchr(token, '|');
+        if (pipe) *pipe = '\0';
+
+        end = token;
+        while (*end && *end != ' ' && *end != '\t' && *end != '(') end++;
+        *end = '\0';
+
+        extra = strpbrk(token, ":[<");
+        if (extra) *extra = '\0';
+        clean_name = utility_util_trim_whitespace(token);
+
+        if (*clean_name) {
+            result[i] = strdup(clean_name);
+            if (!result[i]) {
+                int j;
+                for (j = 0; j < i; j++) free(result[j]);
+                free(result);
+                free(copy);
+                return NULL;
+            }
+            i++;
+        }
+        token = strtok(NULL, ",");
+    }
+
+    free(copy);
+    return result;
+}
+
+/* --- File System Utilities --- */
+
+off_t utility_util_get_dir_size(const char *path) {
+    DIR *dir = opendir(path);
+    off_t total = 0;
+    struct dirent *entry;
+
+    if (!dir) return 0;
+
+    while ((entry = readdir(dir)) != NULL) {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+
+        {
+            char fullpath[PATH_MAX];
+            struct stat st;
+            snprintf(fullpath, sizeof(fullpath), "%.*s/%s", (int)(sizeof(fullpath)-258), path, entry->d_name);
+
+            if (stat(fullpath, &st) == 0) {
+                if (S_ISDIR(st.st_mode)) {
+                    total += utility_util_get_dir_size(fullpath);
+                } else {
+                    total += st.st_size;
+                }
+            }
+        }
+    }
+    closedir(dir);
+    return total;
+}
+
+/* --- String Formatting Utilities --- */
+
+char *utility_util_format_size(off_t size_bytes, char *buffer, size_t buffer_size) {
+    double size;
+    const char *unit;
+
+    if (!buffer || buffer_size == 0) return NULL;
+
+    if (size_bytes >= (off_t)1024 * 1024 * 1024) {
+        size = (double)size_bytes / (1024.0 * 1024.0 * 1024.0);
+        unit = "GB";
+    } else if (size_bytes >= (off_t)1024 * 1024) {
+        size = (double)size_bytes / (1024.0 * 1024.0);
+        unit = "MB";
+    } else if (size_bytes >= (off_t)1024) {
+        size = (double)size_bytes / 1024.0;
+        unit = "KB";
+    } else {
+        size = (double)size_bytes;
+        unit = "B";
+    }
+
+    if (size_bytes >= 1024) {
+        snprintf(buffer, buffer_size, "%.1f %s", size, unit);
+    } else {
+        snprintf(buffer, buffer_size, "%.0f %s", size, unit);
+    }
+
+    return buffer;
+}
+
+/* --- Terminal Utilities --- */
+
+int utility_util_get_terminal_width(void) {
+    struct winsize w;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == 0) {
+        return w.ws_col;
+    }
+    return 80; /* fallback */
+}
+
+/* --- Output Formatting Utilities --- */
+
+void utility_util_print_columns(const char *items[], int count, const char *prefix) {
+    size_t max_len = 0;
+    int col_width;
+    int width;
+    int cols;
+    int rows;
+    int r;
+    int i;
+
+    if (!items || count <= 0) return;
+
+    for (i = 0; i < count; i++) {
+        if (items[i]) {
+            size_t len = strlen(items[i]);
+            if (len > max_len) max_len = len;
+        }
+    }
+
+    col_width = (int)max_len + 2;
+    width = utility_util_get_terminal_width();
+
+    if (prefix) {
+        int prefix_len = (int)strlen(prefix);
+        if (prefix_len < width) width -= prefix_len;
+        else width = 1;
+    }
+
+    cols = width / col_width;
+    if (cols < 1) cols = 1;
+    rows = (count + cols - 1) / cols;
+
+    for (r = 0; r < rows; r++) {
+        int c;
+        if (prefix) printf("%s", prefix);
+        for (c = 0; c < cols; c++) {
+            int idx = r * cols + c;
+            if (idx < count && items[idx]) {
+                printf("%-*s", col_width, items[idx]);
+            }
+        }
+        printf("\n");
+    }
+}
+
+/* --- MOTD --- */
+
+void utility_util_motd(void) {
+    printf("  \033[90m[#####]\033[0m  \033[1;37mutility\033[0m\n");
+    printf("  \033[90m[#\033[1;36m\\ /\033[90m#]\033[0m  \033[37mversion 1.0.4\033[0m\n");
+    printf("  \033[90m[# \033[1;36mV \033[90m#]\033[0m\n");
+    printf("  \033[90m[#####]\033[0m  \033[37mGPL-V3\033[0m\n\n");
+}
+
+
+const char* utility_util_find_version_separator(const char *s) {
+    const char *p;
+    if (!s) return NULL;
+    /* A version separator is the FIRST hyphen followed by a digit or epoch (1:)
+     * where the version segment contains a version indicator (dot, colon, tilde, plus, etc.).
+     * This correctly splits multi-hyphen package names like 'libbz2-1.0-1.0.8-6+b2'
+     * into name='libbz2-1.0', ver='1.0.8-6+b2'. */
+    for (p = s; *p; p++) {
+        if (*p == '-' && (isdigit((unsigned char)p[1]) || p[1] == ':')) {
+            const char *v = p + 1;
+            int has_ver_char = 0;
+            while (*v && *v != '-') {
+                if (*v == '.' || *v == ':' || *v == '~' || *v == '+') {
+                    has_ver_char = 1;
+                    break;
+                }
+                v++;
+            }
+            if (has_ver_char) {
+                return p;
+            }
+        }
+    }
+    return NULL;
+}
+
+
+/* --- FSM Transaction Logging Implementation --- */
+
+static FILE *g_tx_log_fp = NULL;
+static char g_tx_log_path[PATH_MAX] = {0};
+
+int utility_log_init_ex(const char *log_dir, const char *timestamp, const char *root_label)
+{
+    char ts_buf[64];
+    const char *vessel_root;
+
+    if (!log_dir || log_dir[0] == '\0') {
+        log_dir = "/var/lib/utility_dir/log";
+    }
+
+    if (utility_util_create_dir_recursive(log_dir, 0755) != 0) {
+        return -1;
+    }
+
+    if (!timestamp || timestamp[0] == '\0') {
+        time_t now = time(NULL);
+        struct tm *t = localtime(&now);
+        strftime(ts_buf, sizeof(ts_buf), "%Y%m%d-%H%M%S", t);
+        timestamp = ts_buf;
+    }
+
+    utility_secure_snprintf(g_tx_log_path, sizeof(g_tx_log_path),
+        "%s/transaction-%s.log", log_dir, timestamp);
+
+    g_tx_log_fp = fopen(g_tx_log_path, "w");
+    if (!g_tx_log_fp) {
+        return -1;
+    }
+
+    vessel_root = (root_label && root_label[0] != '\0') ? root_label : "/";
+    fprintf(g_tx_log_fp, "========================================================================\n");
+    fprintf(g_tx_log_fp, "VESSEL/ROOT : %s\n", vessel_root);
+    fprintf(g_tx_log_fp, "TXN_SERIAL  : %s\n", timestamp);
+    fprintf(g_tx_log_fp, "FSM_MODE    : EXTENDED_FFI // HERMETIC_STAGING\n");
+    fprintf(g_tx_log_fp, "------------------------------------------------------------------------\n");
+    fflush(g_tx_log_fp);
+    return 0;
+}
+
+int utility_log_init(const char *log_dir, const char *timestamp)
+{
+    return utility_log_init_ex(log_dir, timestamp, g_system_install_root);
+}
+
+void utility_log_write(const char *level, const char *fmt, ...)
+{
+    va_list args;
+    time_t now;
+    struct tm *t;
+    char time_str[32];
+
+    if (!g_tx_log_fp) return;
+
+    now = time(NULL);
+    t = localtime(&now);
+    strftime(time_str, sizeof(time_str), "%H:%M:%S", t);
+
+    fprintf(g_tx_log_fp, "[%s] [%s] ", time_str, level ? level : "INFO");
+
+    va_start(args, fmt);
+    vfprintf(g_tx_log_fp, fmt, args);
+    va_end(args);
+
+    fprintf(g_tx_log_fp, "\n");
+    fflush(g_tx_log_fp);
+}
+
+void utility_log_fail(const char *err_msg, const char *log_dir)
+{
+    char fail_path[PATH_MAX];
+    FILE *fail_fp;
+    time_t now;
+    struct tm *t;
+    char time_str[64];
+
+    if (g_tx_log_fp) {
+        utility_log_write("FATAL", "Transaction abort: %s", err_msg ? err_msg : "Unknown error");
+    }
+
+    if (!log_dir || log_dir[0] == '\0') {
+        log_dir = NULL ? NULL : "/var/lib/utility_dir/log";
+    }
+
+    utility_util_create_dir_recursive(log_dir, 0755);
+    utility_secure_snprintf(fail_path, sizeof(fail_path), "%s/transaction_failure.log", log_dir);
+
+    fail_fp = fopen(fail_path, "a");
+    if (fail_fp) {
+        now = time(NULL);
+        t = localtime(&now);
+        strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", t);
+
+        fprintf(fail_fp, "[%s] TRANSACTION FAILURE: %s (Detailed log: %s)\n",
+            time_str, err_msg ? err_msg : "Unknown failure",
+            g_tx_log_path[0] != '\0' ? g_tx_log_path : "N/A");
+        fclose(fail_fp);
+    }
+}
+
+void utility_log_close(int clean_up_enabled)
+{
+    if (g_tx_log_fp) {
+        fprintf(g_tx_log_fp, "------------------------------------------------------------------------\n");
+        if (!clean_up_enabled) {
+            fprintf(g_tx_log_fp, "END_OF_RECORD // CLEAN_HALT (EXIT CODE: 0)\n");
+        } else {
+            fprintf(g_tx_log_fp, "END_OF_RECORD // CLEAN_HALT (CLEANED_UP)\n");
+        }
+        fprintf(g_tx_log_fp, "========================================================================\n");
+        fclose(g_tx_log_fp);
+        g_tx_log_fp = NULL;
+    }
+
+    if (clean_up_enabled && g_tx_log_path[0] != '\0') {
+        unlink(g_tx_log_path);
+        g_tx_log_path[0] = '\0';
+    }
+}
+
+int utility_util_canonicalize_usrmerge_path(const char *in_path, char *out_buf, size_t out_size) {
+    if (!in_path || !out_buf || out_size == 0) return -1;
+
+    /* Single root prefix (/bin/, /sbin/, /lib/, /lib64/, /lib32/, /libx32/) */
+    if (strncmp(in_path, "/bin/", 5) == 0) {
+        snprintf(out_buf, out_size, "/usr/bin/%s", in_path + 5);
+    } else if (strncmp(in_path, "/sbin/", 6) == 0) {
+        snprintf(out_buf, out_size, "/usr/sbin/%s", in_path + 6);
+    } else if (strncmp(in_path, "/lib/", 5) == 0) {
+        snprintf(out_buf, out_size, "/usr/lib/%s", in_path + 5);
+    } else if (strncmp(in_path, "/lib64/", 7) == 0) {
+        snprintf(out_buf, out_size, "/usr/lib64/%s", in_path + 7);
+    } else if (strncmp(in_path, "/lib32/", 7) == 0) {
+        snprintf(out_buf, out_size, "/usr/lib32/%s", in_path + 7);
+    } else if (strncmp(in_path, "/libx32/", 8) == 0) {
+        snprintf(out_buf, out_size, "/usr/libx32/%s", in_path + 8);
+    } else {
+        snprintf(out_buf, out_size, "%s", in_path);
+    }
+
+    return 0;
+}
+
+int utility_util_get_package_suggestions(const char *search_name, const char *db_dir, char suggestions[][PATH_MAX], int max_suggestions) {
+    DIR *dir;
+    int suggestion_count = 0;
+    struct dirent *entry;
+
+    if (!search_name || !db_dir || !suggestions || max_suggestions <= 0) {
+        return 0;
+    }
+
+    dir = opendir(db_dir);
+    if (!dir) {
+        return 0;
+    }
+
+    while ((entry = readdir(dir)) != NULL && suggestion_count < max_suggestions) {
+        if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+            char full_path[PATH_MAX];
+            snprintf(full_path, sizeof(full_path), "%s/%s", db_dir, entry->d_name);
+            if (utility_util_is_directory(full_path)) {
+                if (strstr(entry->d_name, search_name) != NULL) {
+                    utility_defensive_secure_strcpy(suggestions[suggestion_count], PATH_MAX, entry->d_name);
+                    suggestion_count++;
+                }
+            }
+        }
+    }
+    closedir(dir);
+    return suggestion_count;
+}
+
+const char *utility_util_resolve_build_target(const char *arg, const char *build_dir) {
+    static char resolved_path[PATH_MAX];
+    struct stat st;
+
+    if (!arg) return NULL;
+
+    /* 1. Direct path check (handles '.', './', '/absolute/path', '../') */
+    if (stat(arg, &st) == 0 && S_ISDIR(st.st_mode)) {
+        if (realpath(arg, resolved_path) != NULL) {
+            return resolved_path;
+        }
+    }
+
+    /* 2. Fallback: Lookup package directory inside configured build_dir */
+    if (build_dir) {
+        snprintf(resolved_path, sizeof(resolved_path), "%s/%s", build_dir, arg);
+        if (stat(resolved_path, &st) == 0 && S_ISDIR(st.st_mode)) {
+            return resolved_path;
+        }
+    }
+
+    return NULL;
+}
+
+
+
