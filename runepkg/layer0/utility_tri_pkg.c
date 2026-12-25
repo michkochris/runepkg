@@ -240,6 +240,18 @@ void utility_ui_format_progress(
     ui_append_str(out_buf, out_sz, &pos, pct_buf);
 }
 
+int utility_ui_use_color(FILE *out) {
+    const char *no_color;
+    if (!out) {
+        return 0;
+    }
+    no_color = getenv("NO_COLOR");
+    if (no_color && no_color[0] != '\0') {
+        return 0;
+    }
+    return isatty(fileno(out)) ? 1 : 0;
+}
+
 void utility_ui_print_update_start(
     const utility_ui_theme_t *theme,
     FILE *out,
@@ -255,7 +267,7 @@ void utility_ui_print_update_start(
         utility_ui_theme_arch_utils(&def_theme);
         t = &def_theme;
     }
-    use_ansi = isatty(fileno(out)) ? 1 : 0;
+    use_ansi = utility_ui_use_color(out);
     if (use_ansi) {
         fprintf(
             out,
@@ -293,7 +305,7 @@ void utility_ui_print_progress_line(
     int use_ansi;
 
     if (!out) return;
-    use_ansi = isatty(fileno(out)) ? 1 : 0;
+    use_ansi = utility_ui_use_color(out);
     utility_ui_format_progress(theme, label, pct, use_ansi, line, sizeof(line));
     fprintf(out, "\r%s%s", line, done ? "\n" : "");
     fflush(out);
@@ -314,7 +326,7 @@ void utility_ui_print_update_complete(
         utility_ui_theme_arch_utils(&def_theme);
         t = &def_theme;
     }
-    use_ansi = isatty(fileno(out)) ? 1 : 0;
+    use_ansi = utility_ui_use_color(out);
     if (use_ansi) {
         fprintf(
             out,
@@ -338,6 +350,175 @@ void utility_ui_print_update_complete(
             t->banner_prefix ? t->banner_prefix : "[arch-utils]",
             (unsigned long)pkg_count,
             db_path ? db_path : "(db)"
+        );
+    }
+    fflush(out);
+}
+
+void utility_ui_print_batch_header(
+    const utility_ui_theme_t *theme,
+    FILE *out,
+    const char *distro_label,
+    const char *op_label,
+    const char *root_path
+) {
+    utility_ui_theme_t def_theme;
+    const utility_ui_theme_t *t = theme;
+    int use_ansi;
+
+    if (!out) return;
+    if (!t) {
+        utility_ui_theme_arch_utils(&def_theme);
+        t = &def_theme;
+    }
+    use_ansi = utility_ui_use_color(out);
+    if (use_ansi) {
+        fprintf(
+            out,
+            "%s%s%s %s%s %s%s (root: %s%s%s)\n",
+            t->color_text ? t->color_text : "",
+            t->banner_prefix ? t->banner_prefix : "[arch-utils]",
+            t->color_reset ? t->color_reset : "",
+            t->color_text ? t->color_text : "",
+            distro_label ? distro_label : "pkg",
+            op_label ? op_label : "batch install",
+            t->color_reset ? t->color_reset : "",
+            t->color_primary ? t->color_primary : "",
+            root_path ? root_path : "/",
+            t->color_reset ? t->color_reset : ""
+        );
+    } else {
+        fprintf(
+            out,
+            "%s %s %s (root: %s)\n",
+            t->banner_prefix ? t->banner_prefix : "[arch-utils]",
+            distro_label ? distro_label : "pkg",
+            op_label ? op_label : "batch install",
+            root_path ? root_path : "/"
+        );
+    }
+    fflush(out);
+}
+
+void utility_ui_print_batch_stage(
+    const utility_ui_theme_t *theme,
+    FILE *out,
+    const char *stage_msg
+) {
+    utility_ui_theme_t def_theme;
+    const utility_ui_theme_t *t = theme;
+    const char *arrow;
+    int use_ansi;
+
+    if (!out || !stage_msg) return;
+    if (!t) {
+        utility_ui_theme_arch_utils(&def_theme);
+        t = &def_theme;
+    }
+    arrow = t->arrow_glyph ? t->arrow_glyph : "->";
+    use_ansi = utility_ui_use_color(out);
+    if (use_ansi) {
+        fprintf(
+            out,
+            "  %s%s%s %s%s%s\n",
+            t->color_accent ? t->color_accent : "",
+            arrow,
+            t->color_reset ? t->color_reset : "",
+            t->color_text ? t->color_text : "",
+            stage_msg,
+            t->color_reset ? t->color_reset : ""
+        );
+    } else {
+        fprintf(out, "  %s %s\n", arrow, stage_msg);
+    }
+    fflush(out);
+}
+
+void utility_ui_print_batch_row(
+    const utility_ui_theme_t *theme,
+    FILE *out,
+    const char *pkg_name,
+    const char *cur_ver,
+    const char *new_ver,
+    const char *action_tag
+) {
+    utility_ui_theme_t def_theme;
+    const utility_ui_theme_t *t = theme;
+    const char *arrow;
+    const char *cv = (cur_ver && cur_ver[0] != '\0') ? cur_ver : "(none)";
+    const char *nv = (new_ver && new_ver[0] != '\0') ? new_ver : "(unknown)";
+    const char *act = (action_tag && action_tag[0] != '\0') ? action_tag : "INSTALL";
+    int use_ansi;
+
+    if (!out || !pkg_name) return;
+    if (!t) {
+        utility_ui_theme_arch_utils(&def_theme);
+        t = &def_theme;
+    }
+    arrow = t->arrow_glyph ? t->arrow_glyph : "->";
+    use_ansi = utility_ui_use_color(out);
+    if (use_ansi) {
+        fprintf(
+            out,
+            "     %s%-18s%s %s%-16s%s %s%s%s %s%-16s%s %s[%s]%s\n",
+            t->color_primary ? t->color_primary : "",
+            pkg_name,
+            t->color_reset ? t->color_reset : "",
+            t->color_muted ? t->color_muted : "",
+            cv,
+            t->color_reset ? t->color_reset : "",
+            t->color_accent ? t->color_accent : "",
+            arrow,
+            t->color_reset ? t->color_reset : "",
+            t->color_primary ? t->color_primary : "",
+            nv,
+            t->color_reset ? t->color_reset : "",
+            t->color_text ? t->color_text : "",
+            act,
+            t->color_reset ? t->color_reset : ""
+        );
+    } else {
+        fprintf(out, "     %-18s %-16s %s %-16s [%s]\n", pkg_name, cv, arrow, nv, act);
+    }
+    fflush(out);
+}
+
+void utility_ui_print_batch_complete(
+    const utility_ui_theme_t *theme,
+    FILE *out,
+    uint32_t installed_count,
+    uint32_t err_count
+) {
+    utility_ui_theme_t def_theme;
+    const utility_ui_theme_t *t = theme;
+    int use_ansi;
+
+    if (!out) return;
+    if (!t) {
+        utility_ui_theme_arch_utils(&def_theme);
+        t = &def_theme;
+    }
+    use_ansi = utility_ui_use_color(out);
+    if (use_ansi) {
+        fprintf(
+            out,
+            "%s[%s]%s Batch complete: %s%lu%s package(s) installed (%lu errors)\n",
+            (err_count == 0U) ? (t->color_accent ? t->color_accent : "")
+                              : (t->color_error ? t->color_error : ""),
+            (err_count == 0U) ? "OK" : "FAIL",
+            t->color_reset ? t->color_reset : "",
+            t->color_primary ? t->color_primary : "",
+            (unsigned long)installed_count,
+            t->color_reset ? t->color_reset : "",
+            (unsigned long)err_count
+        );
+    } else {
+        fprintf(
+            out,
+            "[%s] Batch complete: %lu package(s) installed (%lu errors)\n",
+            (err_count == 0U) ? "OK" : "FAIL",
+            (unsigned long)installed_count,
+            (unsigned long)err_count
         );
     }
     fflush(out);
@@ -1391,6 +1572,22 @@ utility_error_t utility_autocomplete_prefix(
 /* ============================================================================
  * Uniform Tri-Distro Dispatchers
  * ========================================================================== */
+
+int utility_tri_vercmp(
+    utility_distro_id_t distro,
+    const char *v1,
+    const char *v2
+) {
+    switch (distro) {
+        case UTILITY_DISTRO_FEDORA:
+            return utility_tri_pkg_rpm_vercmp(v1, v2);
+        case UTILITY_DISTRO_ARCH:
+            return utility_tri_pkg_alpm_vercmp(v1, v2);
+        case UTILITY_DISTRO_DEBIAN:
+        default:
+            return utility_tri_pkg_deb_vercmp(v1, v2);
+    }
+}
 
 const utility_tri_repo_ops_t *utility_tri_pkg_get_ops(utility_distro_id_t distro) {
     switch (distro) {

@@ -101,6 +101,7 @@ LAYER0_CORE_NAMES = \
 	utility_submatter.c \
 	utility_exomatter.c \
 	utility_nullmatter.c \
+	utility_security.c \
 	utility_keccak.c \
 	utility_mlkem768.c \
 	$(TLS_DRIVER_SRC)

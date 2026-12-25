@@ -77,4 +77,14 @@ typedef long               int64_t;
 #define UTILITY_I64_C(hi, lo) ((int64_t)UTILITY_U64_C((hi), (lo)))
 #endif
 
+/*
+ * Strict ISO C89/C90 compile-time assertion (use at file scope or top of block).
+ */
+#ifndef UTILITY_STATIC_ASSERT
+#define UTILITY_STATIC_ASSERT_JOIN2(a, b) a##b
+#define UTILITY_STATIC_ASSERT_JOIN(a, b)  UTILITY_STATIC_ASSERT_JOIN2(a, b)
+#define UTILITY_STATIC_ASSERT(cond, name) \
+    typedef char UTILITY_STATIC_ASSERT_JOIN(utility_static_assert_, name)[(cond) ? 1 : -1]
+#endif
+
 #endif /* UTILITY_PORTABLE_H */

@@ -1177,12 +1177,12 @@ utility_error_t utility_tri_pkg_deb_extract(const char *filepath, const char *de
 
 static int deb_char_order(int c) {
     if (c == '~') return -1;
-    if (isdigit(c)) return 0;
+    if (c == '\0' || isdigit(c)) return 0;
     if (isalpha(c)) return c;
     return c + 256;
 }
 
-int utility_tri_pkg_deb_vercmp(const char *a, const char *b) {
+static int deb_vercmp_part(const char *a, const char *b) {
     if (!a) a = "";
     if (!b) b = "";
 
@@ -1215,4 +1215,78 @@ int utility_tri_pkg_deb_vercmp(const char *a, const char *b) {
         if (first_diff != 0) return (first_diff < 0) ? -1 : 1;
     }
     return 0;
+}
+
+static void deb_split_version(
+    const char *v,
+    uint64_t *out_epoch,
+    char *out_up,
+    size_t up_sz,
+    char *out_rev,
+    size_t rev_sz
+) {
+    const char *p = v ? v : "";
+    const char *colon;
+    const char *dash;
+    size_t ulen;
+
+    *out_epoch = 0U;
+    out_up[0] = '\0';
+    out_rev[0] = '\0';
+
+    colon = strchr(p, ':');
+    if (colon && colon > p) {
+        const char *q = p;
+        int all_digits = 1;
+        while (q < colon) {
+            if (!isdigit((unsigned char)*q)) {
+                all_digits = 0;
+                break;
+            }
+            q++;
+        }
+        if (all_digits) {
+            uint64_t ep = 0U;
+            q = p;
+            while (q < colon) {
+                ep = ep * 10U + (uint64_t)(unsigned char)(*q - '0');
+                q++;
+            }
+            *out_epoch = ep;
+            p = colon + 1;
+        }
+    }
+
+    dash = strrchr(p, '-');
+    if (dash) {
+        ulen = (size_t)(dash - p);
+        if (ulen >= up_sz) ulen = up_sz - 1U;
+        memcpy(out_up, p, ulen);
+        out_up[ulen] = '\0';
+        deb_copy_field(out_rev, rev_sz, dash + 1);
+    } else {
+        deb_copy_field(out_up, up_sz, p);
+    }
+}
+
+int utility_tri_pkg_deb_vercmp(const char *a, const char *b) {
+    uint64_t e1 = 0U;
+    uint64_t e2 = 0U;
+    char up1[UTILITY_PKG_VER_MAX];
+    char up2[UTILITY_PKG_VER_MAX];
+    char rev1[UTILITY_PKG_VER_MAX];
+    char rev2[UTILITY_PKG_VER_MAX];
+    int cmp;
+
+    deb_split_version(a, &e1, up1, sizeof(up1), rev1, sizeof(rev1));
+    deb_split_version(b, &e2, up2, sizeof(up2), rev2, sizeof(rev2));
+
+    if (e1 != e2) {
+        return (e1 < e2) ? -1 : 1;
+    }
+    cmp = deb_vercmp_part(up1, up2);
+    if (cmp != 0) {
+        return cmp;
+    }
+    return deb_vercmp_part(rev1, rev2);
 }

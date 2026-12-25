@@ -22,6 +22,7 @@
  ******************************************************************************/
 
 #include "utility_tls13_hybrid.h"
+#include "utility_security.h"
 #include "utility_digestion.h"
 #include "utility_keccak.h"
 #include "utility_mlkem768.h"
@@ -66,20 +67,11 @@ static void tls_store_be64(unsigned char *p, uint64_t v) {
 }
 
 static int tls_ct_memeq(const unsigned char *a, const unsigned char *b, size_t n) {
-    size_t i;
-    unsigned char diff = 0;
-    for (i = 0; i < n; i++) {
-        diff |= (unsigned char)(a[i] ^ b[i]);
-    }
-    return (diff == 0) ? 1 : 0;
+    return (utility_sec_ct_memcmp(a, b, n) == 0) ? 1 : 0;
 }
 
 static void tls_zeroize(void *ptr, size_t n) {
-    volatile unsigned char *p = (volatile unsigned char *)ptr;
-    size_t i;
-    for (i = 0; i < n; i++) {
-        p[i] = 0;
-    }
+    utility_sec_zeroize(ptr, n);
 }
 
 /* ============================================================================

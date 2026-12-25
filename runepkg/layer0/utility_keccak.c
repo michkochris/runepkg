@@ -16,6 +16,7 @@
  ******************************************************************************/
 
 #include "utility_keccak.h"
+#include "utility_security.h"
 
 #define KECCAK_DOMAIN_SHA3  0x06U
 #define KECCAK_DOMAIN_SHAKE 0x1FU
@@ -107,11 +108,7 @@ static void keccak_f1600(uint64_t st[25]) {
 }
 
 void utility_keccak_zeroize(void *ptr, size_t len) {
-    volatile unsigned char *p = (volatile unsigned char *)ptr;
-    while (len > 0U) {
-        *p++ = 0U;
-        len--;
-    }
+    utility_sec_zeroize(ptr, len);
 }
 
 static void keccak_sponge_init(utility_keccak_ctx_t *ctx, size_t rate, unsigned char domain) {

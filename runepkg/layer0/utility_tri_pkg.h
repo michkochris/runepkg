@@ -113,6 +113,40 @@ void utility_ui_print_progress_line(
     int done
 );
 
+/* Returns 1 if ANSI color output is permitted (TTY and NO_COLOR unset/empty). */
+int utility_ui_use_color(FILE *out);
+
+/* Clean Blue/Cyan/White batch transaction helpers (auto-strip ANSI when non-TTY or NO_COLOR) */
+void utility_ui_print_batch_header(
+    const utility_ui_theme_t *theme,
+    FILE *out,
+    const char *distro_label,
+    const char *op_label,
+    const char *root_path
+);
+
+void utility_ui_print_batch_stage(
+    const utility_ui_theme_t *theme,
+    FILE *out,
+    const char *stage_msg
+);
+
+void utility_ui_print_batch_row(
+    const utility_ui_theme_t *theme,
+    FILE *out,
+    const char *pkg_name,
+    const char *cur_ver,
+    const char *new_ver,
+    const char *action_tag
+);
+
+void utility_ui_print_batch_complete(
+    const utility_ui_theme_t *theme,
+    FILE *out,
+    uint32_t installed_count,
+    uint32_t err_count
+);
+
 void utility_ui_print_update_complete(
     const utility_ui_theme_t *theme,
     FILE *out,
@@ -175,6 +209,13 @@ typedef struct {
 
 /* Retrieve uniform distro backend ops (DEBIAN active, FEDORA/ARCH cleanly stubbed) */
 const utility_tri_repo_ops_t *utility_tri_pkg_get_ops(utility_distro_id_t distro);
+
+/* Unified tri-distro version comparator (returns <0, 0, >0) */
+int utility_tri_vercmp(
+    utility_distro_id_t distro,
+    const char *v1,
+    const char *v2
+);
 
 /* Convenience dispatchers */
 utility_error_t utility_tri_pkg_sync_index(

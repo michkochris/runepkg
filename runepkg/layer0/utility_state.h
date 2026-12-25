@@ -18,6 +18,7 @@ extern "C" {
 #endif
 
 #define UTILITY_SM_ANY_STATE (-1)
+#define UTILITY_STATE_FAULT  (-2)
 
 /* Optional transition guard: return 1 to allow transition, 0 to deny. */
 typedef int (*utility_sm_guard_fn)(int from_state, int to_state, int event, void *ctx);
@@ -54,8 +55,11 @@ void utility_sm_init(
 
 void utility_sm_reset(utility_sm_t *sm, int initial_state);
 int  utility_sm_state(const utility_sm_t *sm);
+int  utility_sm_is_faulted(const utility_sm_t *sm);
+void utility_sm_latch_fault(utility_sm_t *sm, int error_code);
 int  utility_sm_can_step(const utility_sm_t *sm, int event);
 utility_error_t utility_sm_step(utility_sm_t *sm, int event);
+utility_error_t utility_sm_step_strict(utility_sm_t *sm, int event);
 utility_error_t utility_sm_force_state(utility_sm_t *sm, int next_state, int event);
 void utility_sm_fail(utility_sm_t *sm, int error_state, int error_code);
 

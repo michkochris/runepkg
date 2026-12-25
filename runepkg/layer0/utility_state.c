@@ -46,10 +46,36 @@ int utility_sm_state(const utility_sm_t *sm) {
     return sm->state;
 }
 
+int utility_sm_is_faulted(const utility_sm_t *sm) {
+    if (!sm) {
+        return 1;
+    }
+    return (sm->state == UTILITY_STATE_FAULT) ? 1 : 0;
+}
+
+void utility_sm_latch_fault(utility_sm_t *sm, int error_code) {
+    int old_state;
+
+    if (!sm) {
+        return;
+    }
+    old_state = sm->state;
+    sm->prev_state = old_state;
+    sm->state = UTILITY_STATE_FAULT;
+    sm->error_code = (error_code != UTILITY_SUCCESS) ? error_code : UTILITY_ERR_SEC_FAULT_STATE;
+    sm->transitions++;
+    if (sm->on_transition) {
+        sm->on_transition(old_state, UTILITY_STATE_FAULT, -1, sm->ctx);
+    }
+}
+
 int utility_sm_can_step(const utility_sm_t *sm, int event) {
     size_t i;
 
     if (!sm || !sm->rules) {
+        return 0;
+    }
+    if (sm->state == UTILITY_STATE_FAULT) {
         return 0;
     }
     for (i = 0; i < sm->rule_count; i++) {
@@ -69,6 +95,9 @@ utility_error_t utility_sm_step(utility_sm_t *sm, int event) {
 
     if (!sm) {
         return UTILITY_ERROR_NULL_POINTER;
+    }
+    if (sm->state == UTILITY_STATE_FAULT) {
+        return UTILITY_ERR_SEC_FAULT_STATE;
     }
     if (!sm->rules) {
         return UTILITY_ERROR_INVALID_INPUT;
@@ -94,11 +123,31 @@ utility_error_t utility_sm_step(utility_sm_t *sm, int event) {
     return UTILITY_ERROR_INVALID_INPUT;
 }
 
+utility_error_t utility_sm_step_strict(utility_sm_t *sm, int event) {
+    utility_error_t rc;
+
+    if (!sm) {
+        return UTILITY_ERROR_NULL_POINTER;
+    }
+    if (sm->state == UTILITY_STATE_FAULT) {
+        return UTILITY_ERR_SEC_FAULT_STATE;
+    }
+    rc = utility_sm_step(sm, event);
+    if (rc != UTILITY_SUCCESS) {
+        utility_sm_latch_fault(sm, (int)rc);
+        return UTILITY_ERR_SEC_FAULT_STATE;
+    }
+    return UTILITY_SUCCESS;
+}
+
 utility_error_t utility_sm_force_state(utility_sm_t *sm, int next_state, int event) {
     int old_state;
 
     if (!sm) {
         return UTILITY_ERROR_NULL_POINTER;
+    }
+    if (sm->state == UTILITY_STATE_FAULT) {
+        return UTILITY_ERR_SEC_FAULT_STATE;
     }
     old_state = sm->state;
     sm->prev_state = old_state;
