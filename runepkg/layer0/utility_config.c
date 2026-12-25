@@ -965,7 +965,7 @@ utility_error_t utility_tri_cfg_set_kv(
         cfg->gpg_check = ival;
         return UTILITY_SUCCESS;
     }
-    if (strcmp(key, "dpkg_host") == 0) {
+    if (strcmp(key, "dpkg_host") == 0 || strcmp(key, "deb_host") == 0) {
         if (out_recognized) *out_recognized = 1;
         if (val[0] == '\0' || strlen(val) >= sizeof(cfg->dpkg_host)) {
             return UTILITY_ERROR_INVALID_INPUT;
@@ -981,7 +981,7 @@ utility_error_t utility_tri_cfg_set_kv(
         cfg_copy_str(cfg->rpm_host, sizeof(cfg->rpm_host), val);
         return UTILITY_SUCCESS;
     }
-    if (strcmp(key, "pacman_host") == 0) {
+    if (strcmp(key, "pacman_host") == 0 || strcmp(key, "arch_host") == 0) {
         if (out_recognized) *out_recognized = 1;
         if (val[0] == '\0' || strlen(val) >= sizeof(cfg->pacman_host)) {
             return UTILITY_ERROR_INVALID_INPUT;
@@ -991,6 +991,45 @@ utility_error_t utility_tri_cfg_set_kv(
     }
 
     return UTILITY_SUCCESS;
+}
+
+int utility_tri_cfg_host_sync_enabled(
+    const utility_tri_cfg_t *cfg,
+    utility_distro_id_t distro
+) {
+    const char *v;
+    char low[32];
+    size_t i;
+
+    if (!cfg) {
+        return 0;
+    }
+    if (distro == UTILITY_DISTRO_FEDORA) {
+        v = cfg->rpm_host;
+    } else if (distro == UTILITY_DISTRO_ARCH) {
+        v = cfg->pacman_host;
+    } else {
+        v = cfg->dpkg_host;
+    }
+    if (!v || v[0] == '\0') {
+        return 0;
+    }
+    for (i = 0; i < sizeof(low) - 1U && v[i] != '\0'; i++) {
+        low[i] = (char)tolower((unsigned char)v[i]);
+    }
+    low[i] = '\0';
+
+    if (strcmp(low, "no") == 0 || strcmp(low, "none") == 0 ||
+        strcmp(low, "0") == 0 || strcmp(low, "false") == 0 ||
+        strcmp(low, "off") == 0) {
+        return 0;
+    }
+    if (strcmp(low, "yes") == 0 || strcmp(low, "auto") == 0 ||
+        strcmp(low, "1") == 0 || strcmp(low, "true") == 0 ||
+        strcmp(low, "on") == 0) {
+        return 1;
+    }
+    return 0;
 }
 
 utility_error_t utility_tri_cfg_load_file(

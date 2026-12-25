@@ -951,6 +951,98 @@ utility_error_t utility_tri_pkg_record_installed(
     return rc;
 }
 
+utility_error_t utility_tri_pkg_record_installed_batch(
+    const utility_repo_paths_t *paths,
+    const utility_installed_record_t *records,
+    size_t count
+) {
+    utility_installed_record_t *exist = NULL;
+    size_t exist_count = 0;
+    utility_installed_record_t *incoming = NULL;
+    utility_installed_record_t *merged = NULL;
+    size_t i = 0;
+    size_t j = 0;
+    size_t m = 0;
+    utility_error_t rc;
+
+    if (!paths) {
+        return UTILITY_ERROR_NULL_POINTER;
+    }
+    if (count > 0 && !records) {
+        return UTILITY_ERROR_NULL_POINTER;
+    }
+
+    rc = load_installed_records(paths->installed_pkg_bin, &exist, &exist_count);
+    if (rc != UTILITY_SUCCESS) {
+        return rc;
+    }
+    if (exist_count > 1U) {
+        qsort(exist, exist_count, sizeof(utility_installed_record_t), installed_record_cmp);
+    }
+
+    if (count > 0U) {
+        size_t uniq = 0;
+        size_t k;
+        incoming = (utility_installed_record_t *)malloc(count * sizeof(utility_installed_record_t));
+        if (!incoming) {
+            free(exist);
+            return UTILITY_ERROR_MEMORY_ALLOCATION;
+        }
+        memcpy(incoming, records, count * sizeof(utility_installed_record_t));
+        if (count > 1U) {
+            qsort(incoming, count, sizeof(utility_installed_record_t), installed_record_cmp);
+        }
+        /* Deduplicate incoming by package name (keep last entry) */
+        for (k = 0; k < count; k++) {
+            if (incoming[k].name[0] == '\0') continue;
+            if (uniq > 0U && strcmp(incoming[uniq - 1U].name, incoming[k].name) == 0) {
+                incoming[uniq - 1U] = incoming[k];
+            } else {
+                if (uniq != k) {
+                    incoming[uniq] = incoming[k];
+                }
+                uniq++;
+            }
+        }
+        count = uniq;
+    }
+
+    if (exist_count + count > 0U) {
+        merged = (utility_installed_record_t *)malloc(
+            (exist_count + count) * sizeof(utility_installed_record_t)
+        );
+        if (!merged) {
+            free(exist);
+            free(incoming);
+            return UTILITY_ERROR_MEMORY_ALLOCATION;
+        }
+        /* Two-pointer sorted merge: incoming overrides existing on equal name */
+        while (i < exist_count && j < count) {
+            int cmp = strcmp(exist[i].name, incoming[j].name);
+            if (cmp < 0) {
+                merged[m++] = exist[i++];
+            } else if (cmp > 0) {
+                merged[m++] = incoming[j++];
+            } else {
+                merged[m++] = incoming[j++];
+                i++;
+            }
+        }
+        while (i < exist_count) {
+            merged[m++] = exist[i++];
+        }
+        while (j < count) {
+            merged[m++] = incoming[j++];
+        }
+    }
+
+    rc = write_installed_stores(paths, merged, m);
+    free(exist);
+    free(incoming);
+    free(merged);
+    return rc;
+}
+
 utility_error_t utility_tri_pkg_remove_installed(
     const utility_repo_paths_t *paths,
     const char *pkg_name
@@ -1325,6 +1417,18 @@ utility_error_t utility_tri_pkg_sync_index(
         return UTILITY_ERR_NOT_IMPLEMENTED;
     }
     return ops->sync_index(cfg, progress_cb, progress_ctx, out_pkg_count);
+}
+
+utility_error_t utility_tri_pkg_sync_host(
+    const utility_tri_cfg_t *cfg,
+    utility_distro_id_t distro,
+    uint32_t *out_pkg_count
+) {
+    const utility_tri_repo_ops_t *ops = utility_tri_pkg_get_ops(distro);
+    if (!ops || !ops->sync_host) {
+        return UTILITY_ERR_NOT_IMPLEMENTED;
+    }
+    return ops->sync_host(cfg, out_pkg_count);
 }
 
 utility_error_t utility_tri_pkg_install_primitive(

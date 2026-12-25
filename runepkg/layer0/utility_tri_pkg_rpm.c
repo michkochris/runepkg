@@ -60,14 +60,19 @@
 #define RPMTAG_ARCH              1022U
 #define RPMTAG_PAYLOADFORMAT     1124U
 #define RPMTAG_PAYLOADCOMPRESSOR 1125U
+#define RPMTAG_PAYLOADSHA256     5092U
+#define RPMTAG_PAYLOADSHA256ALT  5097U
 
 #define RPM_TYPE_INT32        4U
 #define RPM_TYPE_STRING       6U
+#define RPM_TYPE_BIN          7U
 #define RPM_TYPE_STRING_ARRAY 8U
 #define RPM_TYPE_I18NSTRING   9U
 
 #define RPM_MAX_INDEX_COUNT   262144U
 #define RPM_MAX_STORE_SIZE    (64UL * 1024UL * 1024UL)
+/* 64 KB buffer capacity for hybrid ML-DSA-87 + Ed448 OpenPGP v6 packets/certificates */
+#define RPM_OPENPGP_BUF_CAP   65536U
 
 /* Optional Layer 2 pluggable extension seams (inert in deterministic Layer 0) */
 static utility_rpm_hooks_t s_rpm_hooks;
@@ -259,6 +264,103 @@ static int rpm_extract_store_string(
     return 0;
 }
 
+static int rpm_normalize_sha256_hex(const char *src, char out_hex[65]) {
+    size_t i;
+    if (!src || !out_hex) {
+        return -1;
+    }
+    if (strlen(src) != 64U) {
+        return -1;
+    }
+    for (i = 0; i < 64U; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if (c >= '0' && c <= '9') {
+            out_hex[i] = (char)c;
+        } else if (c >= 'a' && c <= 'f') {
+            out_hex[i] = (char)c;
+        } else if (c >= 'A' && c <= 'F') {
+            out_hex[i] = (char)(c - 'A' + 'a');
+        } else {
+            return -1;
+        }
+    }
+    out_hex[64] = '\0';
+    return 0;
+}
+
+static int rpm_hex_eq_ci(const char *a, const char *b) {
+    size_t i;
+    if (!a || !b) {
+        return 0;
+    }
+    for (i = 0; i < 64U; i++) {
+        int ca = tolower((unsigned char)a[i]);
+        int cb = tolower((unsigned char)b[i]);
+        if (ca == '\0' || cb == '\0' || ca != cb) {
+            return 0;
+        }
+    }
+    return (a[64] == '\0' && b[64] == '\0') ? 1 : 0;
+}
+
+/*
+ * Inspect RPMSIGTAG_OPENPGP (Tag 278) STRING_ARRAY / STRING packets using a
+ * 64 KB buffer (RPM_OPENPGP_BUF_CAP) so ~42-45 KB hybrid ML-DSA-87 + Ed448
+ * OpenPGP v6 packets and certificates are accepted without truncation/overflow.
+ */
+static utility_error_t rpm_inspect_openpgp_v6_tag(
+    const unsigned char *store,
+    uint32_t store_size,
+    uint32_t offset,
+    uint32_t count,
+    uint32_t *out_pkt_count,
+    uint32_t *out_total_bytes
+) {
+    char *pkt_buf;
+    uint32_t cur = offset;
+    uint32_t k;
+    uint32_t total = 0;
+
+    if (!store || count == 0U || offset >= store_size) {
+        return UTILITY_ERR_PROTOCOL;
+    }
+    pkt_buf = (char *)malloc((size_t)RPM_OPENPGP_BUF_CAP);
+    if (!pkt_buf) {
+        return UTILITY_ERROR_MEMORY_ALLOCATION;
+    }
+
+    for (k = 0; k < count; k++) {
+        size_t avail;
+        size_t slen = 0;
+
+        if (cur >= store_size) {
+            free(pkt_buf);
+            return UTILITY_ERR_PROTOCOL;
+        }
+        avail = (size_t)(store_size - cur);
+        while (slen < avail && store[cur + slen] != '\0') {
+            slen++;
+        }
+        if (slen == avail) {
+            free(pkt_buf);
+            return UTILITY_ERR_PROTOCOL; /* Unterminated OpenPGP packet string */
+        }
+        if (slen >= (size_t)RPM_OPENPGP_BUF_CAP) {
+            free(pkt_buf);
+            return UTILITY_ERROR_BUFFER_OVERFLOW;
+        }
+        memcpy(pkt_buf, store + cur, slen);
+        pkt_buf[slen] = '\0';
+        total += (uint32_t)slen;
+        cur += (uint32_t)slen + 1U;
+    }
+
+    free(pkt_buf);
+    if (out_pkt_count) *out_pkt_count = count;
+    if (out_total_bytes) *out_total_bytes = total;
+    return UTILITY_SUCCESS;
+}
+
 static utility_error_t rpm_parse_metadata_fd(int fd, rpm_parsed_meta_t *meta) {
     unsigned char lead[RPM_LEAD_SIZE];
     unsigned char hdr_intro[16];
@@ -273,6 +375,8 @@ static utility_error_t rpm_parse_metadata_fd(int fd, rpm_parsed_meta_t *meta) {
     uint64_t hdr_idx_bytes;
     unsigned char *buf = NULL;
     uint32_t i;
+    uint32_t prev_sig_tag = 0U;
+    uint32_t prev_hdr_tag = 0U;
     unsigned char payload_magic[6];
     ssize_t mread;
 
@@ -328,8 +432,9 @@ static utility_error_t rpm_parse_metadata_fd(int fd, rpm_parsed_meta_t *meta) {
     meta->sig_info.sig_aligned_size = (uint32_t)sig_aligned_body;
     meta->sig_info.hdr_offset       = (uint32_t)hdr_offset;
 
-    /* Inspect signature tags cleanly for Crypto / OpenPGP seam */
+    /* Inspect signature tags cleanly for Crypto / OpenPGP v6 + Legacy RSA coexistence */
     if (sig_raw_body > 0 && sig_raw_body <= (uint64_t)(4UL * 1024UL * 1024UL)) {
+        const unsigned char *sig_store;
         buf = (unsigned char *)malloc((size_t)sig_raw_body);
         if (!buf) {
             return UTILITY_ERROR_MEMORY_ALLOCATION;
@@ -338,19 +443,48 @@ static utility_error_t rpm_parse_metadata_fd(int fd, rpm_parsed_meta_t *meta) {
             free(buf);
             return UTILITY_ERR_TRUNCATED;
         }
+        sig_store = buf + (size_t)sig_idx_bytes;
+
         for (i = 0; i < sig_nindex; i++) {
             const unsigned char *ent = buf + (size_t)i * 16U;
             uint32_t tag = rpm_get_be32(ent + 0);
             uint32_t typ = rpm_get_be32(ent + 4);
             uint32_t off = rpm_get_be32(ent + 8);
+            uint32_t cnt = rpm_get_be32(ent + 12);
+
+            if (i > 0 && tag <= prev_sig_tag) {
+                free(buf);
+                return UTILITY_ERR_PROTOCOL;
+            }
+            prev_sig_tag = tag;
+
             if (tag == RPMSIGTAG_SHA256 && typ == RPM_TYPE_STRING) {
-                (void)rpm_extract_store_string(
-                    buf + (size_t)sig_idx_bytes, sig_hsize, off,
-                    meta->sig_info.sig_sha256_header,
-                    sizeof(meta->sig_info.sig_sha256_header)
+                char tmp_hex[65];
+                if (rpm_extract_store_string(sig_store, sig_hsize, off, tmp_hex, sizeof(tmp_hex)) == 0) {
+                    (void)rpm_normalize_sha256_hex(tmp_hex, meta->sig_info.sig_sha256_header);
+                }
+            } else if (tag == RPMSIGTAG_OPENPGP &&
+                       (typ == RPM_TYPE_STRING_ARRAY || typ == RPM_TYPE_STRING)) {
+                utility_error_t orc = rpm_inspect_openpgp_v6_tag(
+                    sig_store, sig_hsize, off, (cnt > 0U ? cnt : 1U),
+                    &meta->sig_info.openpgp_sig_count,
+                    &meta->sig_info.openpgp_sig_bytes
                 );
-            } else if (tag == RPMSIGTAG_PGP || tag == RPMSIGTAG_RSA ||
-                       tag == RPMSIGTAG_DSA || tag == RPMSIGTAG_OPENPGP) {
+                if (orc != UTILITY_SUCCESS) {
+                    free(buf);
+                    return orc;
+                }
+                meta->sig_info.has_openpgp_v6_sig = 1;
+                meta->sig_info.has_pgp_sig = 1;
+            } else if (tag == RPMSIGTAG_RSA) {
+                if (typ == RPM_TYPE_BIN && (uint64_t)off + (uint64_t)cnt > (uint64_t)sig_hsize) {
+                    free(buf);
+                    return UTILITY_ERR_PROTOCOL;
+                }
+                meta->sig_info.has_legacy_rsa_sig = 1;
+                meta->sig_info.legacy_rsa_sig_bytes = cnt;
+                meta->sig_info.has_pgp_sig = 1;
+            } else if (tag == RPMSIGTAG_PGP || tag == RPMSIGTAG_DSA) {
                 meta->sig_info.has_pgp_sig = 1;
             }
         }
@@ -400,6 +534,16 @@ static utility_error_t rpm_parse_metadata_fd(int fd, rpm_parsed_meta_t *meta) {
             uint32_t typ = rpm_get_be32(ent + 4);
             uint32_t off = rpm_get_be32(ent + 8);
 
+            /*
+             * RPM v6 strict ascending header tag enforcement (tag > prev_tag).
+             * Rejects out-of-order or duplicate header index entries.
+             */
+            if (i > 0 && tag <= prev_hdr_tag) {
+                free(buf);
+                return UTILITY_ERR_PROTOCOL;
+            }
+            prev_hdr_tag = tag;
+
             if (tag == RPMTAG_NAME && (typ == RPM_TYPE_STRING || typ == RPM_TYPE_I18NSTRING)) {
                 (void)rpm_extract_store_string(store, hdr_hsize, off, meta->name, sizeof(meta->name));
             } else if (tag == RPMTAG_VERSION && typ == RPM_TYPE_STRING) {
@@ -415,6 +559,20 @@ static utility_error_t rpm_parse_metadata_fd(int fd, rpm_parsed_meta_t *meta) {
                 (void)rpm_extract_store_string(store, hdr_hsize, off, meta->payload_format, sizeof(meta->payload_format));
             } else if (tag == RPMTAG_PAYLOADCOMPRESSOR && typ == RPM_TYPE_STRING) {
                 (void)rpm_extract_store_string(store, hdr_hsize, off, meta->payload_compressor, sizeof(meta->payload_compressor));
+            } else if (tag == RPMTAG_PAYLOADSHA256 && typ == RPM_TYPE_STRING) {
+                char tmp_hex[65];
+                if (rpm_extract_store_string(store, hdr_hsize, off, tmp_hex, sizeof(tmp_hex)) != 0 ||
+                    rpm_normalize_sha256_hex(tmp_hex, meta->sig_info.payload_sha256) != 0) {
+                    free(buf);
+                    return UTILITY_ERR_PROTOCOL;
+                }
+            } else if (tag == RPMTAG_PAYLOADSHA256ALT && typ == RPM_TYPE_STRING) {
+                char tmp_hex[65];
+                if (rpm_extract_store_string(store, hdr_hsize, off, tmp_hex, sizeof(tmp_hex)) != 0 ||
+                    rpm_normalize_sha256_hex(tmp_hex, meta->sig_info.payload_sha256_alt) != 0) {
+                    free(buf);
+                    return UTILITY_ERR_PROTOCOL;
+                }
             }
         }
         free(buf);
@@ -1877,6 +2035,107 @@ static utility_matter_status_t rpm_run_cpio_pass(
     return st;
 }
 
+static utility_error_t rpm_verify_payload_sha256(
+    const char *pkg_path,
+    const rpm_parsed_meta_t *meta
+) {
+    unsigned char io_buf[8192];
+    unsigned char digest[32];
+    char actual_hex[65];
+
+    if (!pkg_path || !meta) {
+        return UTILITY_ERROR_NULL_POINTER;
+    }
+
+    /* 1. Verify RPMTAG_PAYLOADSHA256 (5092): compressed payload stream from payload_offset..EOF */
+    if (meta->sig_info.payload_sha256[0] != '\0') {
+        utility_sha256_ctx_t sctx;
+        int fd = open(pkg_path, O_RDONLY);
+        if (fd < 0) {
+            return UTILITY_ERROR;
+        }
+        if (lseek(fd, (off_t)meta->payload_offset, SEEK_SET) != (off_t)meta->payload_offset) {
+            close(fd);
+            return UTILITY_ERR_TRUNCATED;
+        }
+        utility_sha256_init(&sctx);
+        for (;;) {
+            ssize_t n = read(fd, io_buf, sizeof(io_buf));
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                close(fd);
+                return UTILITY_ERROR;
+            }
+            if (n == 0) break;
+            utility_sha256_update(&sctx, io_buf, (size_t)n);
+        }
+        close(fd);
+        utility_sha256_final(&sctx, digest);
+        utility_digest_to_hex(digest, sizeof(digest), actual_hex);
+        if (!rpm_hex_eq_ci(actual_hex, meta->sig_info.payload_sha256)) {
+            return UTILITY_ERR_CHECKSUM;
+        }
+    }
+
+    /* 2. Verify RPMTAG_PAYLOADSHA256ALT (5097): uncompressed CPIO payload stream */
+    if (meta->sig_info.payload_sha256_alt[0] != '\0') {
+        utility_sha256_ctx_t sctx;
+        utility_stream_t raw_s;
+        utility_stream_t dec_s;
+        utility_raw_fd_ctx_t fd_ctx;
+        utility_stream_t *src_s;
+        utility_matter_status_t st;
+        int fd = open(pkg_path, O_RDONLY);
+        int opened_dec = 0;
+
+        if (fd < 0) {
+            return UTILITY_ERROR;
+        }
+        if (lseek(fd, (off_t)meta->payload_offset, SEEK_SET) != (off_t)meta->payload_offset) {
+            close(fd);
+            return UTILITY_ERR_TRUNCATED;
+        }
+        utility_rawmatter_init_fd_stream(&raw_s, &fd_ctx, fd, 1, 0);
+        if (meta->codec_fmt == UTILITY_FMT_RAW) {
+            src_s = &raw_s;
+        } else {
+            utility_flux_opts_t fopts;
+            fopts.fmt = meta->codec_fmt;
+            fopts.max_out_bytes = (uint64_t)(256UL * 1024UL * 1024UL);
+            st = utility_fluxmatter_open_decompress(&raw_s, &fopts, &dec_s);
+            if (st != UTILITY_MATTER_OK) {
+                utility_rawmatter_close(&raw_s);
+                return UTILITY_ERR_PROTOCOL;
+            }
+            opened_dec = 1;
+            src_s = &dec_s;
+        }
+
+        utility_sha256_init(&sctx);
+        for (;;) {
+            size_t got = 0;
+            st = utility_rawmatter_read(src_s, io_buf, sizeof(io_buf), &got);
+            if (st != UTILITY_MATTER_OK) {
+                if (opened_dec) utility_rawmatter_close(&dec_s);
+                utility_rawmatter_close(&raw_s);
+                return UTILITY_ERR_PROTOCOL;
+            }
+            if (got == 0) break;
+            utility_sha256_update(&sctx, io_buf, got);
+        }
+        if (opened_dec) utility_rawmatter_close(&dec_s);
+        utility_rawmatter_close(&raw_s);
+
+        utility_sha256_final(&sctx, digest);
+        utility_digest_to_hex(digest, sizeof(digest), actual_hex);
+        if (!rpm_hex_eq_ci(actual_hex, meta->sig_info.payload_sha256_alt)) {
+            return UTILITY_ERR_CHECKSUM;
+        }
+    }
+
+    return UTILITY_SUCCESS;
+}
+
 static utility_error_t rpm_install_primitive(
     const utility_tri_cfg_t *cfg,
     const char *pkg_path,
@@ -1936,7 +2195,16 @@ static utility_error_t rpm_install_primitive(
         return UTILITY_ERR_ARCH_MISMATCH;
     }
 
-    /* GATE 3: Full-Stream SHA-256 Verification when expected_sha256 is supplied */
+    /* GATE 3A: Header-only payload SHA-256 verification (RPMTAG_PAYLOADSHA256 / ALT) */
+    if (meta.sig_info.payload_sha256[0] != '\0' ||
+        meta.sig_info.payload_sha256_alt[0] != '\0') {
+        rc = rpm_verify_payload_sha256(pkg_path, &meta);
+        if (rc != UTILITY_SUCCESS) {
+            return rc;
+        }
+    }
+
+    /* GATE 3B: Full-Stream SHA-256 Verification when expected_sha256 is supplied */
     if (expected_sha256 && expected_sha256[0] != '\0') {
         utility_sha256_sink_t hs;
         utility_stream_t in_s;
@@ -2254,6 +2522,101 @@ static utility_error_t rpm_remove_primitive(
     return rc;
 }
 
+/* Read-only host RPM installed-package sync into target root hybrid binary DB */
+static utility_error_t rpm_sync_host(
+    const utility_tri_cfg_t *cfg,
+    uint32_t *out_pkg_count
+) {
+    utility_repo_paths_t paths;
+    utility_installed_record_t *recs = NULL;
+    size_t count = 0;
+    size_t cap = 0;
+    FILE *fp;
+    char line[1024];
+    utility_error_t rc;
+
+    if (out_pkg_count) *out_pkg_count = 0U;
+    if (!cfg) {
+        return UTILITY_ERROR_NULL_POINTER;
+    }
+
+    rc = utility_tri_cfg_resolve_paths(cfg, UTILITY_DISTRO_FEDORA, &paths);
+    if (rc != UTILITY_SUCCESS) {
+        return rc;
+    }
+
+    /* Strictly read-only query of host RPM registry (never mutates /var/lib/rpm) */
+    fp = popen("rpm -qa --qf '%{NAME}|%{VERSION}|%{RELEASE}|%{ARCH}\\n' 2>/dev/null", "r");
+    if (fp) {
+        uint64_t now_ts = (uint64_t)time(NULL);
+        while (fgets(line, (int)sizeof(line), fp) != NULL) {
+            char *name;
+            char *ver;
+            char *rel;
+            char *arch;
+            size_t len;
+            utility_installed_record_t irec;
+
+            len = strlen(line);
+            while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n')) {
+                line[--len] = '\0';
+            }
+            if (line[0] == '\0') continue;
+
+            name = line;
+            ver = strchr(name, '|');
+            if (!ver) continue;
+            *ver++ = '\0';
+            rel = strchr(ver, '|');
+            if (!rel) continue;
+            *rel++ = '\0';
+            arch = strchr(rel, '|');
+            if (!arch) continue;
+            *arch++ = '\0';
+            if (name[0] == '\0') continue;
+
+            memset(&irec, 0, sizeof(irec));
+            rpm_copy_field(irec.name, sizeof(irec.name), name);
+            {
+                size_t vpos = 0;
+                irec.version[0] = '\0';
+                (void)rpm_append_str(irec.version, sizeof(irec.version), &vpos, ver[0] ? ver : "0");
+                if (rel[0] != '\0') {
+                    (void)rpm_append_str(irec.version, sizeof(irec.version), &vpos, "-");
+                    (void)rpm_append_str(irec.version, sizeof(irec.version), &vpos, rel);
+                }
+            }
+            rpm_copy_field(irec.arch, sizeof(irec.arch), arch[0] ? arch : cfg->arch);
+            irec.install_time = now_ts;
+            irec.file_count = 0U;
+            irec.flags = 1U; /* Imported read-only from host */
+
+            if (count == cap) {
+                size_t ncap = (cap == 0) ? 256U : (cap * 2U);
+                utility_installed_record_t *nr = (utility_installed_record_t *)realloc(
+                    recs, ncap * sizeof(utility_installed_record_t)
+                );
+                if (!nr) {
+                    free(recs);
+                    pclose(fp);
+                    return UTILITY_ERROR_MEMORY_ALLOCATION;
+                }
+                recs = nr;
+                cap = ncap;
+            }
+            recs[count++] = irec;
+        }
+        pclose(fp);
+    }
+
+    rc = utility_tri_pkg_record_installed_batch(&paths, recs, count);
+    free(recs);
+    if (rc == UTILITY_SUCCESS && out_pkg_count) {
+        *out_pkg_count = (uint32_t)count;
+    }
+    return rc;
+}
+
 const utility_tri_repo_ops_t g_utility_tri_rpm_ops = {
     UTILITY_DISTRO_FEDORA,
     "fedora-rpm",
@@ -2261,10 +2624,46 @@ const utility_tri_repo_ops_t g_utility_tri_rpm_ops = {
     rpm_index_from_file,
     rpm_build_download_jobs,
     rpm_install_primitive,
-    rpm_remove_primitive
+    rpm_remove_primitive,
+    rpm_sync_host
 };
 
 /* --- Public Inspect & Extract Wrappers --- */
+
+utility_error_t utility_tri_pkg_rpm_inspect_ex(
+    const char *filepath,
+    utility_rpm_sig_info_t *out_info,
+    int verify_payload
+) {
+    rpm_parsed_meta_t meta;
+    int fd;
+    utility_error_t rc;
+
+    if (!filepath) {
+        return UTILITY_ERROR_NULL_POINTER;
+    }
+    fd = open(filepath, O_RDONLY);
+    if (fd < 0) {
+        return UTILITY_ERROR;
+    }
+    rc = rpm_parse_metadata_fd(fd, &meta);
+    close(fd);
+    if (rc != UTILITY_SUCCESS) {
+        return rc;
+    }
+    if (verify_payload &&
+        (meta.sig_info.payload_sha256[0] != '\0' ||
+         meta.sig_info.payload_sha256_alt[0] != '\0')) {
+        rc = rpm_verify_payload_sha256(filepath, &meta);
+        if (rc != UTILITY_SUCCESS) {
+            return rc;
+        }
+    }
+    if (out_info) {
+        *out_info = meta.sig_info;
+    }
+    return UTILITY_SUCCESS;
+}
 
 utility_error_t utility_tri_pkg_rpm_inspect(const char *filepath) {
     rpm_parsed_meta_t meta;

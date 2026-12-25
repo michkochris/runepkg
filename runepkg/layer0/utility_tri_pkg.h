@@ -165,6 +165,12 @@ typedef struct {
         const utility_tri_cfg_t *cfg,
         const char *pkg_name
     );
+
+    /* Read-only host installed-package import into resolved target root hybrid binary DB */
+    utility_error_t (*sync_host)(
+        const utility_tri_cfg_t *cfg,
+        uint32_t *out_pkg_count
+    );
 } utility_tri_repo_ops_t;
 
 /* Retrieve uniform distro backend ops (DEBIAN active, FEDORA/ARCH cleanly stubbed) */
@@ -176,6 +182,12 @@ utility_error_t utility_tri_pkg_sync_index(
     utility_distro_id_t distro,
     utility_progress_fn progress_cb,
     void *progress_ctx,
+    uint32_t *out_pkg_count
+);
+
+utility_error_t utility_tri_pkg_sync_host(
+    const utility_tri_cfg_t *cfg,
+    utility_distro_id_t distro,
     uint32_t *out_pkg_count
 );
 
@@ -226,10 +238,16 @@ utility_error_t utility_autocomplete_prefix(
     size_t *out_match_count
 );
 
-/* Atomic installed package binary-neutral LE store upsert & delete (Layer 0 & Layer 2 host-sync) */
+/* Atomic installed package binary-neutral LE store upsert, batch commit & delete */
 utility_error_t utility_tri_pkg_record_installed(
     const utility_repo_paths_t *paths,
     const utility_installed_record_t *record
+);
+
+utility_error_t utility_tri_pkg_record_installed_batch(
+    const utility_repo_paths_t *paths,
+    const utility_installed_record_t *records,
+    size_t count
 );
 
 utility_error_t utility_tri_pkg_remove_installed(
@@ -247,7 +265,21 @@ typedef struct {
     uint32_t payload_offset;
     char     sig_sha256_header[65];
     int      has_pgp_sig;
+    int      has_openpgp_v6_sig;
+    uint32_t openpgp_sig_count;
+    uint32_t openpgp_sig_bytes;
+    int      has_legacy_rsa_sig;
+    uint32_t legacy_rsa_sig_bytes;
+    char     payload_sha256[65];
+    char     payload_sha256_alt[65];
 } utility_rpm_sig_info_t;
+
+/* Inspect RPM header & signature metadata (optionally verifying RPMTAG_PAYLOADSHA256 / ALT) */
+utility_error_t utility_tri_pkg_rpm_inspect_ex(
+    const char *filepath,
+    utility_rpm_sig_info_t *out_info,
+    int verify_payload
+);
 
 typedef utility_error_t (*utility_rpm_sig_verify_fn)(
     const char *rpm_path,

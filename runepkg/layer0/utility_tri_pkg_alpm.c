@@ -23,6 +23,7 @@
 #include "utility_submatter.h"
 #include "utility_rawmatter.h"
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -1449,6 +1450,139 @@ static utility_error_t alpm_remove_primitive(
  * 5. VTable Registration & Legacy Inspect / Extract APIs
  * ========================================================================== */
 
+static int alpm_parse_local_desc(
+    const char *desc_path,
+    char *name_out, size_t name_sz,
+    char *ver_out,  size_t ver_sz,
+    char *arch_out, size_t arch_sz
+) {
+    FILE *fp;
+    char line[512];
+    int field = 0;
+
+    name_out[0] = '\0';
+    ver_out[0] = '\0';
+    arch_out[0] = '\0';
+
+    fp = fopen(desc_path, "rb");
+    if (!fp) return -1;
+
+    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+        size_t len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n' ||
+                           line[len - 1] == ' '  || line[len - 1] == '\t')) {
+            line[--len] = '\0';
+        }
+        if (len == 0) {
+            field = 0;
+            continue;
+        }
+        if (line[0] == '%') {
+            if (strcmp(line, "%NAME%") == 0) field = 1;
+            else if (strcmp(line, "%VERSION%") == 0) field = 2;
+            else if (strcmp(line, "%ARCH%") == 0) field = 3;
+            else field = 0;
+            continue;
+        }
+        if (field == 1 && name_out[0] == '\0') {
+            alpm_copy_field(name_out, name_sz, line);
+        } else if (field == 2 && ver_out[0] == '\0') {
+            alpm_copy_field(ver_out, ver_sz, line);
+        } else if (field == 3 && arch_out[0] == '\0') {
+            alpm_copy_field(arch_out, arch_sz, line);
+        }
+    }
+    fclose(fp);
+    return (name_out[0] != '\0' && ver_out[0] != '\0') ? 0 : -1;
+}
+
+/* Read-only host pacman local DB import into target root hybrid binary DB */
+static utility_error_t alpm_sync_host(
+    const utility_tri_cfg_t *cfg,
+    uint32_t *out_pkg_count
+) {
+    utility_repo_paths_t paths;
+    utility_installed_record_t *recs = NULL;
+    size_t count = 0;
+    size_t cap = 0;
+    const char *local_dir = "/var/lib/pacman/local";
+    DIR *dp;
+    struct dirent *ent;
+    uint64_t now_ts;
+    utility_error_t rc;
+
+    if (out_pkg_count) *out_pkg_count = 0U;
+    if (!cfg) {
+        return UTILITY_ERROR_NULL_POINTER;
+    }
+
+    rc = utility_tri_cfg_resolve_paths(cfg, UTILITY_DISTRO_ARCH, &paths);
+    if (rc != UTILITY_SUCCESS) {
+        return rc;
+    }
+
+    now_ts = (uint64_t)time(NULL);
+    dp = opendir(local_dir);
+    if (dp) {
+        while ((ent = readdir(dp)) != NULL) {
+            char desc_path[1024];
+            char pkg_name[UTILITY_PKG_NAME_MAX];
+            char pkg_ver[UTILITY_PKG_VER_MAX];
+            char pkg_arch[UTILITY_PKG_ARCH_MAX];
+            size_t dlen;
+            size_t elen;
+
+            if (ent->d_name[0] == '.') continue;
+            if (strcmp(ent->d_name, "ALPM_DB_VERSION") == 0) continue;
+
+            dlen = strlen(local_dir);
+            elen = strlen(ent->d_name);
+            if (dlen + 1U + elen + 6U >= sizeof(desc_path)) continue;
+            memcpy(desc_path, local_dir, dlen);
+            desc_path[dlen] = '/';
+            memcpy(desc_path + dlen + 1U, ent->d_name, elen);
+            memcpy(desc_path + dlen + 1U + elen, "/desc", 6U);
+
+            if (alpm_parse_local_desc(desc_path, pkg_name, sizeof(pkg_name),
+                                      pkg_ver, sizeof(pkg_ver),
+                                      pkg_arch, sizeof(pkg_arch)) == 0) {
+                utility_installed_record_t irec;
+                memset(&irec, 0, sizeof(irec));
+                alpm_copy_field(irec.name, sizeof(irec.name), pkg_name);
+                alpm_copy_field(irec.version, sizeof(irec.version), pkg_ver);
+                alpm_copy_field(irec.arch, sizeof(irec.arch),
+                                pkg_arch[0] ? pkg_arch : cfg->arch);
+                irec.install_time = now_ts;
+                irec.file_count = 0U;
+                irec.flags = 1U; /* Imported read-only from host */
+
+                if (count == cap) {
+                    size_t ncap = (cap == 0) ? 256U : (cap * 2U);
+                    utility_installed_record_t *nr = (utility_installed_record_t *)realloc(
+                        recs, ncap * sizeof(utility_installed_record_t)
+                    );
+                    if (!nr) {
+                        free(recs);
+                        closedir(dp);
+                        return UTILITY_ERROR_MEMORY_ALLOCATION;
+                    }
+                    recs = nr;
+                    cap = ncap;
+                }
+                recs[count++] = irec;
+            }
+        }
+        closedir(dp);
+    }
+
+    rc = utility_tri_pkg_record_installed_batch(&paths, recs, count);
+    free(recs);
+    if (rc == UTILITY_SUCCESS && out_pkg_count) {
+        *out_pkg_count = (uint32_t)count;
+    }
+    return rc;
+}
+
 const utility_tri_repo_ops_t g_utility_tri_alpm_ops = {
     UTILITY_DISTRO_ARCH,
     "arch-alpm",
@@ -1456,7 +1590,8 @@ const utility_tri_repo_ops_t g_utility_tri_alpm_ops = {
     alpm_index_from_file,
     alpm_build_download_jobs,
     alpm_install_primitive,
-    alpm_remove_primitive
+    alpm_remove_primitive,
+    alpm_sync_host
 };
 
 static utility_matter_status_t alpm_inspect_cb(

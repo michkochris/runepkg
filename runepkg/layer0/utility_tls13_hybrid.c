@@ -1979,6 +1979,18 @@ static utility_error_t tls13_connect(
     g_tls_last_group = ctx->negotiated_group;
     g_tls_last_cipher = ctx->cipher_suite;
 
+    {
+        const char *trace_env = getenv("ARCH_UTILS_TLS_TRACE");
+        if (trace_env && trace_env[0] == '1') {
+            const char *gname = (ctx->negotiated_group == UTILITY_TLS_GROUP_X25519MLKEM768)
+                ? "X25519MLKEM768"
+                : (ctx->negotiated_group == UTILITY_TLS_GROUP_X25519 ? "X25519" : "unknown");
+            fprintf(stderr, "[TLS-TRACE] host=%s group=0x%04X (%s) hrr=%d\n",
+                    (sni_host && sni_host[0]) ? sni_host : "-",
+                    (unsigned int)ctx->negotiated_group, gname, did_hrr);
+        }
+    }
+
     tls_zeroize(mlkem_ek, sizeof(mlkem_ek));
     tls_zeroize(early_secret, sizeof(early_secret));
     tls_zeroize(derived1, sizeof(derived1));

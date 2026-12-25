@@ -233,6 +233,16 @@ utility_error_t utility_tri_cfg_resolve_paths(
 );
 
 /*
+ * Returns 1 if host-root sync / persistent tracking is enabled for the given
+ * distro (deb_host/dpkg_host, rpm_host, arch_host/pacman_host set to yes/auto),
+ * or 0 if disabled (no/none).
+ */
+int utility_tri_cfg_host_sync_enabled(
+    const utility_tri_cfg_t *cfg,
+    utility_distro_id_t distro
+);
+
+/*
  * Gate 1 Hard Live-Root Latch:
  * Canonicalizes cfg->target_root and verifies whether it resolves to "/".
  * If it resolves to "/", sets *out_is_live_root = 1 (when non-NULL) and

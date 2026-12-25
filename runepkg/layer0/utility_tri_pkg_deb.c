@@ -1019,6 +1019,109 @@ static utility_error_t deb_remove_primitive(
     return utility_tri_pkg_remove_installed(&paths, pkg_name);
 }
 
+/* Read-only host dpkg status import into target root hybrid binary DB */
+static utility_error_t deb_sync_host(
+    const utility_tri_cfg_t *cfg,
+    uint32_t *out_pkg_count
+) {
+    utility_repo_paths_t paths;
+    utility_installed_record_t *recs = NULL;
+    size_t count = 0;
+    size_t cap = 0;
+    FILE *fp;
+    char line[4096];
+    char cur_name[UTILITY_PKG_NAME_MAX];
+    char cur_ver[UTILITY_PKG_VER_MAX];
+    char cur_arch[UTILITY_PKG_ARCH_MAX];
+    int cur_installed = 0;
+    uint64_t now_ts;
+    utility_error_t rc;
+
+    if (out_pkg_count) *out_pkg_count = 0U;
+    if (!cfg) {
+        return UTILITY_ERROR_NULL_POINTER;
+    }
+
+    rc = utility_tri_cfg_resolve_paths(cfg, UTILITY_DISTRO_DEBIAN, &paths);
+    if (rc != UTILITY_SUCCESS) {
+        return rc;
+    }
+
+    now_ts = (uint64_t)time(NULL);
+    cur_name[0] = '\0';
+    cur_ver[0] = '\0';
+    cur_arch[0] = '\0';
+
+    /* Strictly read-only parse of host /var/lib/dpkg/status (never mutates dpkg) */
+    fp = fopen("/var/lib/dpkg/status", "r");
+    if (fp) {
+        for (;;) {
+            int got_line = (fgets(line, (int)sizeof(line), fp) != NULL);
+            size_t len = 0;
+            if (got_line) {
+                len = strlen(line);
+                while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n')) {
+                    line[--len] = '\0';
+                }
+            }
+            if (!got_line || len == 0) {
+                if (cur_installed && cur_name[0] != '\0') {
+                    utility_installed_record_t irec;
+                    memset(&irec, 0, sizeof(irec));
+                    deb_copy_field(irec.name, sizeof(irec.name), cur_name);
+                    deb_copy_field(irec.version, sizeof(irec.version),
+                                   cur_ver[0] ? cur_ver : "0");
+                    deb_copy_field(irec.arch, sizeof(irec.arch),
+                                   cur_arch[0] ? cur_arch : cfg->arch);
+                    irec.install_time = now_ts;
+                    irec.file_count = 0U;
+                    irec.flags = 1U; /* Imported read-only from host */
+
+                    if (count == cap) {
+                        size_t ncap = (cap == 0) ? 256U : (cap * 2U);
+                        utility_installed_record_t *nr = (utility_installed_record_t *)realloc(
+                            recs, ncap * sizeof(utility_installed_record_t)
+                        );
+                        if (!nr) {
+                            free(recs);
+                            fclose(fp);
+                            return UTILITY_ERROR_MEMORY_ALLOCATION;
+                        }
+                        recs = nr;
+                        cap = ncap;
+                    }
+                    recs[count++] = irec;
+                }
+                cur_name[0] = '\0';
+                cur_ver[0] = '\0';
+                cur_arch[0] = '\0';
+                cur_installed = 0;
+                if (!got_line) break;
+                continue;
+            }
+            if (strncmp(line, "Package:", 8) == 0) {
+                deb_copy_field(cur_name, sizeof(cur_name), line + 8);
+            } else if (strncmp(line, "Status:", 7) == 0) {
+                if (strstr(line + 7, "installed") != NULL) {
+                    cur_installed = 1;
+                }
+            } else if (strncmp(line, "Version:", 8) == 0) {
+                deb_copy_field(cur_ver, sizeof(cur_ver), line + 8);
+            } else if (strncmp(line, "Architecture:", 13) == 0) {
+                deb_copy_field(cur_arch, sizeof(cur_arch), line + 13);
+            }
+        }
+        fclose(fp);
+    }
+
+    rc = utility_tri_pkg_record_installed_batch(&paths, recs, count);
+    free(recs);
+    if (rc == UTILITY_SUCCESS && out_pkg_count) {
+        *out_pkg_count = (uint32_t)count;
+    }
+    return rc;
+}
+
 const utility_tri_repo_ops_t g_utility_tri_deb_ops = {
     UTILITY_DISTRO_DEBIAN,
     "debian",
@@ -1026,7 +1129,8 @@ const utility_tri_repo_ops_t g_utility_tri_deb_ops = {
     deb_index_from_file,
     deb_build_download_jobs,
     deb_install_primitive,
-    deb_remove_primitive
+    deb_remove_primitive,
+    deb_sync_host
 };
 
 /* --- Preserved Legacy Debian Helpers (pure C89, zero external logging) --- */
